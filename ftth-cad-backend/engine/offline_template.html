@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#2563eb">
+<title>__TITLE__ · FTTH offline</title>
+<style>
+  :root { --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --blue:#2563eb; --bg:#f8fafc; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--ink);
+    font-family: "Segoe UI", Tahoma, "Noto Sans Arabic", Arial, sans-serif; }
+  #map { position:fixed; inset:0; touch-action:none; display:block; }
+  .bar { position:fixed; top:0; left:0; right:0; padding:8px; padding-top:max(8px, env(safe-area-inset-top));
+    display:flex; gap:6px; align-items:center; z-index:5; pointer-events:none; }
+  .bar > * { pointer-events:auto; }
+  .search { flex:1; position:relative; }
+  .search input { width:100%; height:42px; border:1px solid var(--line); border-radius:12px; padding:0 12px;
+    font-size:15px; background:#fff; box-shadow:0 2px 8px rgba(15,23,42,.08); outline:none; }
+  .search input:focus { border-color:var(--blue); }
+  #results { position:absolute; top:46px; left:0; right:0; background:#fff; border-radius:12px; overflow:auto;
+    max-height:50vh; box-shadow:0 10px 30px rgba(15,23,42,.18); display:none; }
+  #results button { display:flex; justify-content:space-between; width:100%; border:0; background:none; padding:11px 12px;
+    font-size:14px; text-align:left; border-bottom:1px solid #f1f5f9; }
+  #results small { color:var(--muted); }
+  select, .chip-btn { height:42px; border:1px solid var(--line); border-radius:12px; background:#fff; padding:0 8px;
+    font-size:14px; box-shadow:0 2px 8px rgba(15,23,42,.08); }
+  .side { position:fixed; right:8px; top:calc(60px + env(safe-area-inset-top)); display:flex; flex-direction:column;
+    gap:6px; z-index:4; }
+  .fab { width:44px; height:44px; border-radius:12px; border:1px solid var(--line); background:#fff; font-size:20px;
+    box-shadow:0 2px 8px rgba(15,23,42,.1); display:flex; align-items:center; justify-content:center; }
+  .fab.on { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .mode { position:fixed; left:8px; top:calc(60px + env(safe-area-inset-top)); z-index:4; display:flex; background:#fff;
+    border-radius:12px; padding:3px; box-shadow:0 2px 8px rgba(15,23,42,.1); border:1px solid var(--line); }
+  .mode button { border:0; background:none; padding:7px 11px; border-radius:9px; font-size:13px; font-weight:600; color:var(--muted); }
+  .mode button.on { background:var(--ink); color:#fff; }
+  #legend { position:fixed; left:8px; bottom:calc(10px + env(safe-area-inset-bottom)); z-index:3; background:rgba(255,255,255,.95);
+    border-radius:12px; padding:7px 10px; font-size:12px; box-shadow:0 2px 8px rgba(15,23,42,.1); display:flex; flex-wrap:wrap;
+    gap:4px 10px; max-width:calc(100% - 16px); direction:rtl; }
+  #legend span { display:inline-flex; align-items:center; gap:4px; }
+  #legend i { width:10px; height:10px; border-radius:3px; display:inline-block; }
+  #toast { position:fixed; top:calc(60px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%); background:var(--ink);
+    color:#fff; padding:8px 12px; border-radius:10px; font-size:13px; z-index:9; display:none; direction:rtl; max-width:90%; }
+  .sheet { position:fixed; left:0; right:0; bottom:0; z-index:8; background:#fff; border-radius:18px 18px 0 0;
+    box-shadow:0 -10px 30px rgba(15,23,42,.18); max-height:72vh; overflow:auto; transform:translateY(105%);
+    transition:transform .22s ease; padding:6px 16px calc(18px + env(safe-area-inset-bottom)); }
+  .sheet.open { transform:none; }
+  .grip { width:40px; height:5px; border-radius:3px; background:#cbd5e1; margin:4px auto 10px; }
+  .row { display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-bottom:1px solid #f1f5f9; font-size:14px; }
+  .row span:first-child { color:var(--muted); }
+  h2 { margin:0; font-size:20px; } .sub { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .statuses { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin:12px 0; direction:rtl; }
+  .statuses button { border:1px solid var(--line); border-radius:12px; background:#fff; padding:10px 4px; font-size:14px; font-weight:600; }
+  .fields { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  label { font-size:12px; color:var(--muted); display:block; }
+  input.num, textarea { width:100%; margin-top:4px; border:1px solid #cbd5e1; border-radius:10px; padding:10px; font-size:16px; font-family:inherit; }
+  textarea { resize:vertical; min-height:60px; }
+  .warn { margin-top:8px; padding:8px 10px; border-radius:10px; background:#fff7ed; color:#9a3412; font-size:13px; direction:rtl; }
+  .btn { width:100%; border:0; border-radius:12px; padding:12px; font-size:15px; font-weight:700; margin-top:10px; }
+  .btn.red { background:#dc2626; color:#fff; } .btn.green { background:#16a34a; color:#fff; } .btn.ghost { background:#f1f5f9; color:var(--ink); }
+  .btn.blue { background:var(--blue); color:#fff; }
+  .list button { display:flex; justify-content:space-between; width:100%; border:0; background:#f8fafc; border-radius:10px;
+    padding:10px; margin-top:6px; font-size:14px; }
+  .dir { margin-top:10px; padding:10px; background:#eff6ff; color:#1e40af; border-radius:10px; font-size:14px; direction:rtl; }
+  .x { float:right; border:0; background:#f1f5f9; border-radius:10px; width:34px; height:34px; font-size:18px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; } td { padding:6px 0; border-bottom:1px solid #f1f5f9; }
+  td:last-child { text-align:right; font-weight:700; }
+  .pt-grid { display:grid; grid-template-columns:repeat(2, 1fr); gap:6px; margin-top:10px; }
+  .pt-grid button { border:1px solid var(--line); border-radius:12px; background:#fff; padding:9px 10px; text-align:left; font-size:13px; }
+  .pt-grid b { font-size:15px; } .pt-grid small { color:var(--muted); display:block; margin-top:2px; }
+  .tag { float:right; border-radius:99px; padding:1px 8px; font-size:11px; font-weight:700; }
+  .pt-port { margin-top:10px; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .pt-port header { background:#f8fafc; padding:7px 10px; font-size:13px; font-weight:700; display:flex; justify-content:space-between; }
+  .pt-port header small { color:var(--muted); font-weight:500; }
+  .pt-row { display:flex; align-items:center; gap:8px; padding:6px 10px; border-top:1px solid #f1f5f9; font-size:13px; }
+  .pt-row.off { opacity:.45; } .pt-row b { width:32px; } .pt-row .what { flex:1; color:var(--muted); }
+  .pt-row input { width:74px; border:1px solid #cbd5e1; border-radius:9px; padding:7px; font-size:16px; text-align:center; }
+  .pt-row input.bad { border-color:#dc2626; } .pt-row .res { width:44px; text-align:right; font-weight:700; font-size:12px; }
+</style>
+</head>
+<body>
+<canvas id="map"></canvas>
+
+<div class="bar">
+  <div class="search">
+    <input id="q" placeholder="ابحث: رقم عمارة أو بوكس" autocomplete="off" dir="auto">
+    <div id="results"></div>
+  </div>
+  <select id="xsel"><option value="">كل الـ X</option></select>
+</div>
+
+<div class="mode">
+  <button id="m-status" class="on">الحالة</button>
+  <button id="m-x">X</button>
+</div>
+
+<div class="side">
+  <button class="fab" id="gps" title="مكاني">◎</button>
+  <button class="fab" id="zin">+</button>
+  <button class="fab" id="zout">−</button>
+  <button class="fab" id="fit" title="الرسمة كلها">⤢</button>
+  <button class="fab" id="sum" title="الملخص">☰</button>
+  <button class="fab" id="pt" title="Pretest" style="font-size:13px;font-weight:700">PT</button>
+</div>
+
+<div id="legend"></div>
+<div id="toast"></div>
+<div class="sheet" id="sheet"><div class="grip"></div><div id="sheet-body"></div></div>
+
+<script>
+const D = __DATA__;
+const STATUSES = [
+  ["not_started", "لسه", "#94a3b8"], ["in_progress", "شغالة", "#f59e0b"], ["done", "خلصت", "#16a34a"],
+  ["duct", "خلصت بمواسير", "#2563eb"], ["no_cores", "لا يتم فتح كور", "#7c3aed"], ["blocked", "مشكلة", "#dc2626"],
+];
+const SC = Object.fromEntries(STATUSES.map(([id, ar, c]) => [id, c]));
+const SA = Object.fromEntries(STATUSES.map(([id, ar]) => [id, ar]));
+const ROLE = { X: "X-Box", H: "Hub", C: "Closure", F: "FAT" };
+
+// ---------- data ----------
+const B = D.buildings.map(([h, id, xb, x, y, fl, users, name]) => ({ h, id, xb, x, y, fl, users, name }));
+const DV = D.devices.map(([h, k, n, xb, x, y, fl, ports, bl, cl]) => ({ h, k, n, xb, x, y, fl, ports, bl, cl, key: xb + "/" + n }));
+const byH = new Map(B.map((b) => [b.h, b]));
+const boxesOf = new Map();
+for (const d of DV) if (d.bl) (boxesOf.get(d.bl) || boxesOf.set(d.bl, []).get(d.bl)).push(d);
+const toPath = (flat) => { const p = new Path2D(); for (let i = 0; i < flat.length; i += 2) i ? p.lineTo(flat[i], flat[i + 1]) : p.moveTo(flat[0], flat[1]); p.closePath(); return p; };
+const centroid = (flat) => { let x = 0, y = 0, n = flat.length / 2; for (let i = 0; i < flat.length; i += 2) { x += flat[i]; y += flat[i + 1]; } return [x / n, y / n]; };
+const ZONES = D.zones.map(([label, flat]) => ({ label, path: toPath(flat), c: centroid(flat), area: flat.length }));
+const OUT = D.outlines.map(([owner, flat]) => ({ owner, path: toPath(flat), b: byH.get(owner) }));
+const FOOT = D.footprints.map(toPath);
+const outlined = new Set(D.outlines.map(([o]) => o));
+const xLabels = {};
+for (const z of ZONES) if (!xLabels[z.label] || z.area > xLabels[z.label].area) xLabels[z.label] = z;
+
+// ---------- saved state (this phone only) ----------
+const KEY = "ftth-offline:" + D.key;
+let S = { b: {}, f: {} };
+try { S = JSON.parse(localStorage.getItem(KEY)) || S; } catch (e) {}
+S.p = S.p || {};
+if (!S.pSeeded && D.pretest_seed) {
+  for (const [x, r] of Object.entries(D.pretest_seed)) for (const [f, v] of Object.entries(r)) { S.p[x] = S.p[x] || {}; if (S.p[x][f] == null) S.p[x][f] = v; }
+  S.pSeeded = true;
+}
+if (!S.seeded && D.seed) {
+  for (const [id, e] of Object.entries(D.seed)) if (!S.b[id]) S.b[id] = { s: e.status || (e.opened ? "done" : "not_started"), c: e.cores ?? null, f: e.floors ?? null, n: e.note || "", t: e.updated || "" };
+  S.seeded = true;
+}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("مش قادر أحفظ على الموبايل"); } };
+save();
+const statusOf = (id) => (S.b[id] && S.b[id].s) || "not_started";
+const check = (b) => { const e = S.b[b.id]; if (!e || !e.c || e.s === "not_started" || e.s === "no_cores") return false; const f = e.f || parseInt(b.fl) || 0; return f > 0 && e.c >= f; };
+const faulty = () => DV.filter((d) => S.f[d.key] && S.f[d.key].on);
+
+// ---------- view ----------
+const cv = document.getElementById("map"), ctx = cv.getContext("2d");
+let W = 0, H = 0, dpr = 1, view = { cx: D.size[0] / 2, cy: D.size[1] / 2, k: 1 };
+let mode = "status", onlyX = "", me = null, selected = null, blink = true;
+function resize() {
+  dpr = window.devicePixelRatio || 1; W = innerWidth; H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px"; draw();
+}
+function fit() { view = { cx: D.size[0] / 2, cy: D.size[1] / 2, k: Math.min(W / D.size[0], (H - 120) / D.size[1]) * 0.95 }; draw(); }
+const sx = (x) => (x - view.cx) * view.k + W / 2, sy = (y) => H / 2 - (y - view.cy) * view.k;
+const wx = (px) => (px - W / 2) / view.k + view.cx, wy = (py) => view.cy - (py - H / 2) / view.k;
+const widthM = () => W / view.k / 10;
+
+function draw() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, W, H);
+  ctx.setTransform(view.k * dpr, 0, 0, -view.k * dpr, (W / 2 - view.cx * view.k) * dpr, (H / 2 + view.cy * view.k) * dpr);
+  const px = 1 / view.k;
+  for (const z of ZONES) {
+    const c = D.colors[z.label] || "#94a3b8", dim = onlyX && z.label !== onlyX;
+    ctx.globalAlpha = dim ? 0.02 : (mode === "status" ? 0.05 : 0.12); ctx.fillStyle = c; ctx.fill(z.path);
+    ctx.globalAlpha = dim ? 0.15 : 0.9; ctx.strokeStyle = c; ctx.lineWidth = 1.6 * px; ctx.stroke(z.path);
+  }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "#e2e8f0"; ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 0.6 * px;
+  for (const f of FOOT) { ctx.fill(f); ctx.stroke(f); }
+  for (const o of OUT) {
+    const b = o.b; if (onlyX && b && b.xb !== onlyX) continue;
+    let c;
+    if (mode === "status") { const s = b ? statusOf(b.id) : "not_started"; c = SC[s]; ctx.globalAlpha = s === "not_started" ? 0.35 : 0.8; }
+    else { c = (b && D.colors[b.xb]) || "#94a3b8"; ctx.globalAlpha = 0.35; }
+    ctx.fillStyle = c; ctx.fill(o.path); ctx.globalAlpha = 1;
+    ctx.strokeStyle = b && mode === "status" && check(b) ? "#ea580c" : c; ctx.lineWidth = (b && mode === "status" && check(b) ? 2.5 : 0.7) * px; ctx.stroke(o.path);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const wm = widthM();
+  // buildings without an outline (or zoomed in): dots
+  for (const b of B) {
+    if (onlyX && b.xb !== onlyX) continue;
+    if (wm > 900 && outlined.has(b.h)) continue;
+    const X = sx(b.x), Y = sy(b.y); if (X < -10 || Y < -10 || X > W + 10 || Y > H + 10) continue;
+    ctx.beginPath(); ctx.arc(X, Y, wm > 900 ? 3 : 5, 0, 7);
+    ctx.fillStyle = mode === "status" ? SC[statusOf(b.id)] : "#fff"; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = mode === "status" ? "#fff" : (D.colors[b.xb] || "#94a3b8"); ctx.stroke();
+  }
+  // boxes when zoomed in; X-Box cabinets always
+  const faults = new Set(faulty().map((d) => d.h));
+  for (const d of DV) {
+    if (onlyX && d.xb !== onlyX) continue;
+    if (wm > 700 && d.k !== "X" && !faults.has(d.h)) continue;
+    const X = sx(d.x), Y = sy(d.y); if (X < -20 || Y < -20 || X > W + 20 || Y > H + 20) continue;
+    const c = D.colors[d.xb] || "#475569", r = d.k === "X" ? 8 : d.k === "H" ? 6 : d.k === "C" ? 5 : 4;
+    ctx.beginPath();
+    if (d.k === "C") { ctx.moveTo(X, Y - r); ctx.lineTo(X + r, Y + r * 0.8); ctx.lineTo(X - r, Y + r * 0.8); ctx.closePath(); }
+    else if (d.k === "F") ctx.arc(X, Y, r, 0, 7); else ctx.rect(X - r, Y - r, 2 * r, 2 * r);
+    ctx.fillStyle = d.k === "X" ? "#fff" : c; ctx.fill(); ctx.lineWidth = d.k === "X" ? 3 : 1.2; ctx.strokeStyle = d.k === "X" ? c : "#fff"; ctx.stroke();
+    if (faults.has(d.h)) {
+      ctx.beginPath(); ctx.arc(X, Y, 11, 0, 7); ctx.fillStyle = blink ? "rgba(220,38,38,.95)" : "rgba(220,38,38,.25)"; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.stroke();
+    }
+  }
+  // labels
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  const label = (t, X, Y, size, color, weight) => { ctx.font = `${weight || 600} ${size}px Segoe UI, Arial`; ctx.lineWidth = 3; ctx.strokeStyle = "#fff"; ctx.strokeText(t, X, Y); ctx.fillStyle = color; ctx.fillText(t, X, Y); };
+  if (wm < 260) for (const b of B) { if (onlyX && b.xb !== onlyX) continue; const X = sx(b.x), Y = sy(b.y); if (X > -40 && Y > -10 && X < W + 40 && Y < H + 10) label(b.id.replace(/^A-H_/, ""), X, Y - 12, 11, "#334155"); }
+  if (wm < 130) for (const d of DV) { if (d.k === "X" || (onlyX && d.xb !== onlyX)) continue; const X = sx(d.x), Y = sy(d.y); if (X > -40 && Y > -10 && X < W + 40 && Y < H + 10) label(d.n, X + 18, Y + 1, 10, "#475569", 500); }
+  for (const [lbl, z] of Object.entries(xLabels)) { if (onlyX && lbl !== onlyX) continue; label(lbl, sx(z.c[0]), sy(z.c[1]), Math.max(12, Math.min(20, 2600 / wm)), D.colors[lbl] || "#334155", 800); }
+  if (me) {
+    const X = sx(me.x), Y = sy(me.y), acc = Math.max(8, me.acc * 10 * view.k);
+    ctx.beginPath(); ctx.arc(X, Y, acc, 0, 7); ctx.fillStyle = "rgba(37,99,235,.12)"; ctx.fill();
+    ctx.beginPath(); ctx.arc(X, Y, 8, 0, 7); ctx.fillStyle = "#2563eb"; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "#fff"; ctx.stroke();
+  }
+  if (selected) {
+    const X = sx(selected.x), Y = sy(selected.y);
+    ctx.beginPath(); ctx.arc(X, Y, 14, 0, 7); ctx.lineWidth = 3; ctx.strokeStyle = "#0f172a"; ctx.stroke();
+  }
+  legend();
+}
+setInterval(() => { if (faulty().length) { blink = !blink; draw(); } }, 600);
+
+function legend() {
+  const el = document.getElementById("legend");
+  if (mode !== "status") { el.style.display = "none"; return; }
+  el.style.display = "flex";
+  const n = Object.fromEntries(STATUSES.map(([id]) => [id, 0]));
+  for (const b of B) if (!onlyX || b.xb === onlyX) n[statusOf(b.id)]++;
+  const f = faulty().filter((d) => !onlyX || d.xb === onlyX).length;
+  el.innerHTML = STATUSES.map(([id, ar, c]) => `<span><i style="background:${c}"></i>${ar} <b>${n[id]}</b></span>`).join("") +
+    (f ? `<span style="color:#dc2626;font-weight:700"><i style="background:#dc2626;border-radius:5px"></i>أعطال ${f}</span>` : "");
+}
+
+// ---------- gestures ----------
+const pts = new Map(); let drag = null, pinch = null, moved = false;
+cv.addEventListener("pointerdown", (e) => {
+  pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), k: view.k, mx: wx((a.x + b.x) / 2), my: wy((a.y + b.y) / 2) }; drag = null; moved = true; }
+  else { drag = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy }; moved = false; }
+});
+cv.addEventListener("pointermove", (e) => {
+  if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && pts.size >= 2) {
+    const [a, b] = [...pts.values()], k = clampK(pinch.k * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d);
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    view.k = k; view.cx = pinch.mx - (mx - W / 2) / k; view.cy = pinch.my + (my - H / 2) / k; draw(); return;
+  }
+  if (!drag) return;
+  if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 6) moved = true;
+  if (moved) { view.cx = drag.cx - (e.clientX - drag.x) / view.k; view.cy = drag.cy + (e.clientY - drag.y) / view.k; draw(); }
+});
+const end = (e) => {
+  pts.delete(e.pointerId);
+  if (pinch) { if (pts.size < 2) pinch = null; return; }
+  if (drag && !moved && e.type === "pointerup") tap(e.clientX, e.clientY);
+  drag = null;
+};
+cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+cv.addEventListener("wheel", (e) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, e.clientX, e.clientY); }, { passive: false });
+const clampK = (k) => Math.max(Math.min(W / D.size[0], H / D.size[1]) * 0.3, Math.min(k, 20));
+function zoomAt(f, X, Y) { const x = wx(X), y = wy(Y); view.k = clampK(view.k * f); view.cx = x - (X - W / 2) / view.k; view.cy = y + (Y - H / 2) / view.k; draw(); }
+
+function tap(X, Y) {
+  const wm = widthM();
+  let best = null, bd = 22;
+  for (const d of DV) {
+    if (onlyX && d.xb !== onlyX) continue;
+    if (wm > 700 && d.k !== "X" && !(S.f[d.key] && S.f[d.key].on)) continue;
+    const dd = Math.hypot(sx(d.x) - X, sy(d.y) - Y); if (dd < bd) { bd = dd; best = { kind: "box", item: d }; }
+  }
+  if (!best) {
+    const x = wx(X), y = wy(Y);
+    for (const o of OUT) if (o.b && (!onlyX || o.b.xb === onlyX) && ctx.isPointInPath(o.path, x, y)) { best = { kind: "building", item: o.b }; break; }
+  }
+  if (!best) { let bd2 = 20; for (const b of B) { if (onlyX && b.xb !== onlyX) continue; const dd = Math.hypot(sx(b.x) - X, sy(b.y) - Y); if (dd < bd2) { bd2 = dd; best = { kind: "building", item: b }; } } }
+  if (best) open(best); else closeSheet();
+}
+// isPointInPath needs the world transform
+const _ip = ctx.isPointInPath.bind(ctx);
+ctx.isPointInPath = (path, x, y) => { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); const r = _ip(path, x, y); ctx.restore(); return r; };
+
+// ---------- details ----------
+const sheet = document.getElementById("sheet"), body = document.getElementById("sheet-body");
+function closeSheet() { sheet.classList.remove("open"); selected = null; draw(); }
+function goTo(item, zoom = true) { view.cx = item.x; view.cy = item.y; if (zoom) view.k = clampK(W / 1500); draw(); }
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function direction(item) {
+  if (!me) return `<div class="dir">دوس ◎ عشان أعرف مكانك وأقولك المسافة والاتجاه.</div>`;
+  const dx = (item.x - me.x) / 10, dy = (item.y - me.y) / 10, dist = Math.hypot(dx, dy);
+  const names = ["الشمال", "الشمال الشرقي", "الشرق", "الجنوب الشرقي", "الجنوب", "الجنوب الغربي", "الغرب", "الشمال الغربي"];
+  const deg = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
+  return `<div class="dir">على بعد <b>${Math.round(dist)} م</b> ناحية <b>${names[Math.round(deg / 45) % 8]}</b> (حوالي ${Math.max(1, Math.round(dist / 80))} دقيقة مشي)</div>`;
+}
+
+function open(sel) {
+  selected = sel.item; sheet.classList.add("open"); draw();
+  if (sel.kind === "building") renderBuilding(sel.item); else renderBox(sel.item);
+}
+
+function renderBuilding(b) {
+  const e = S.b[b.id] || { s: "not_started", c: null, f: null, n: "" }, boxes = (boxesOf.get(b.h) || []).sort((p, q) => p.n.localeCompare(q.n, "en", { numeric: true }));
+  const ports = boxes.filter((d) => d.k === "F").reduce((n, d) => n + (d.ports || 0), 0);
+  body.innerHTML = `
+    <button class="x" onclick="closeSheet()">×</button>
+    <div class="sub">Building · ${esc(b.xb)}</div><h2>${esc(b.id)}</h2>
+    <div class="statuses">${STATUSES.map(([id, ar, c]) => `<button data-s="${id}" style="${e.s === id ? `background:${c};color:#fff;border-color:${c}` : ""}">${ar}</button>`).join("")}</div>
+    <div class="fields">
+      <label>الكور<input class="num" id="f-c" type="number" inputmode="numeric" min="0" value="${e.c ?? ""}" ${e.s === "not_started" || e.s === "no_cores" ? "disabled" : ""}></label>
+      <label>الأدوار الفعلية<input class="num" id="f-f" type="number" inputmode="numeric" min="0" placeholder="${esc(b.fl || "—")}" value="${e.f ?? ""}"></label>
+    </div>
+    <label style="margin-top:8px">ملاحظة<textarea id="f-n" dir="auto">${esc(e.n)}</textarea></label>
+    ${check(b) ? `<div class="warn">اتأكد من الـ building ده: الكور (${e.c}) ≥ الأدوار (${e.f || b.fl})</div>` : ""}
+    ${direction(b)}
+    <div style="margin-top:12px">
+      <div class="row"><span>الأدوار (الديزاين)</span><span>${esc(b.fl || "—")}</span></div>
+      <div class="row"><span>PON users</span><span>${esc(b.users || "—")}</span></div>
+      <div class="row"><span>البورتات</span><span>${ports}</span></div>
+      ${b.name ? `<div class="row"><span>الاسم / العنوان</span><span>${esc(b.name)}</span></div>` : ""}
+    </div>
+    <div class="list">${boxes.map((d) => `<button data-box="${d.h}"><span>${ROLE[d.k]} <b>${esc(d.n)}</b></span><small>${esc(d.fl)} ${d.ports ? "· " + d.ports + "P" : ""}${S.f[d.key] && S.f[d.key].on ? " · ⚠ عطل" : ""}</small></button>`).join("")}</div>`;
+  const upd = (patch) => { const cur = S.b[b.id] || { s: "not_started", c: null, f: null, n: "" }; S.b[b.id] = { ...cur, ...patch, t: new Date().toISOString() }; if (S.b[b.id].s === "not_started") S.b[b.id].c = null; if (S.b[b.id].s === "no_cores") S.b[b.id].c = 0; save(); draw(); };
+  body.querySelectorAll("[data-s]").forEach((el) => el.onclick = () => { upd({ s: el.dataset.s }); renderBuilding(b); });
+  const num = (v) => { const n = parseInt(v, 10); return Number.isFinite(n) && n >= 0 ? n : null; };
+  body.querySelector("#f-c").oninput = (ev) => upd({ c: num(ev.target.value) });
+  body.querySelector("#f-c").onchange = () => renderBuilding(b);
+  body.querySelector("#f-f").oninput = (ev) => upd({ f: num(ev.target.value) });
+  body.querySelector("#f-n").oninput = (ev) => upd({ n: ev.target.value });
+  body.querySelectorAll("[data-box]").forEach((el) => el.onclick = () => { const d = DV.find((v) => v.h === el.dataset.box); goTo(d); open({ kind: "box", item: d }); });
+}
+
+function renderBox(d) {
+  const f = S.f[d.key] || { on: false, n: "" }, b = byH.get(d.bl);
+  body.innerHTML = `
+    <button class="x" onclick="closeSheet()">×</button>
+    <div class="sub">${ROLE[d.k]} · ${esc(d.xb)}</div><h2>${esc(d.key)}</h2>
+    <div style="margin-top:10px">
+      ${d.fl ? `<div class="row"><span>الدور</span><span>${esc(d.fl)}</span></div>` : ""}
+      ${d.ports ? `<div class="row"><span>البورتات</span><span>${d.ports}</span></div>` : ""}
+      ${d.cl ? `<div class="row"><span>طول الكابل</span><span>${esc(d.cl)} م</span></div>` : ""}
+    </div>
+    ${b ? `<button class="btn ghost" id="to-b">🏢 العمارة ${esc(b.id)}</button>` : ""}
+    ${d.k === "X" && PT[d.n] ? `<button class="btn blue" id="to-pt">Pretest ${esc(d.n)}</button>` : ""}
+    ${direction(d)}
+    <div style="margin-top:12px">
+      ${f.on ? `<div class="warn" style="background:#fef2f2;color:#991b1b">⚠ فيه عطل من ${new Date(f.t).toLocaleString()}${f.n ? `<br>${esc(f.n)}` : ""}</div>
+        <button class="btn green" id="fix">اتصلح ✓</button>`
+      : `<label>العطل<textarea id="f-txt" dir="auto" placeholder="مفيش إشارة، كابل مقطوع…"></textarea></label>
+        <button class="btn red" id="rep">⚠ سجّل عطل</button>`}
+    </div>`;
+  if (b) body.querySelector("#to-b").onclick = () => { goTo(b); open({ kind: "building", item: b }); };
+  const toPt = body.querySelector("#to-pt"); if (toPt) toPt.onclick = () => pretestX(d.n);
+  const rep = body.querySelector("#rep"), fix = body.querySelector("#fix");
+  if (rep) rep.onclick = () => { S.f[d.key] = { on: true, n: body.querySelector("#f-txt").value.trim(), t: new Date().toISOString() }; save(); draw(); renderBox(d); };
+  if (fix) fix.onclick = () => { S.f[d.key] = { ...f, on: false, fixed: new Date().toISOString() }; save(); draw(); renderBox(d); };
+}
+
+// ---------- summary + export ----------
+function summary() {
+  selected = null; sheet.classList.add("open");
+  const n = Object.fromEntries(STATUSES.map(([id]) => [id, 0])); let cores = 0;
+  for (const b of B) if (!onlyX || b.xb === onlyX) { const s = statusOf(b.id); n[s]++; if (S.b[b.id] && (s === "done" || s === "duct")) cores += S.b[b.id].c || 0; }
+  const f = faulty().filter((d) => !onlyX || d.xb === onlyX);
+  body.innerHTML = `<button class="x" onclick="closeSheet()">×</button>
+    <div class="sub">${esc(D.title)}</div><h2>الملخص ${onlyX ? "· " + esc(onlyX) : ""}</h2>
+    <table style="margin-top:10px">${STATUSES.map(([id, ar, c]) => `<tr><td><span style="color:${c}">●</span> ${ar}</td><td>${n[id]}</td></tr>`).join("")}
+      <tr><td>الكور اللي اتفتحت</td><td>${cores}</td></tr><tr><td style="color:#dc2626">أعطال مفتوحة</td><td>${f.length}</td></tr></table>
+    <div class="list">${f.map((d) => `<button data-box="${d.h}"><span>⚠ <b>${esc(d.key)}</b></span><small>${esc((S.f[d.key].n || "").slice(0, 30))}</small></button>`).join("")}</div>
+    <button class="btn blue" id="csv">⬇ تصدير Excel (CSV)</button>
+    <p style="font-size:12px;color:#64748b;direction:rtl">كل اللي بتسجله متحفظ على الموبايل ده بس، جوه المتصفح. التصدير بيطلّعه ملف تقدر تبعته أو تفتحه على Excel.</p>`;
+  body.querySelectorAll("[data-box]").forEach((el) => el.onclick = () => { const d = DV.find((v) => v.h === el.dataset.box); goTo(d); open({ kind: "box", item: d }); });
+  body.querySelector("#csv").onclick = exportCsv;
+}
+function exportCsv() {
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const rows = [["building id", "X-Box", "design floors", "status", "cores", "actual floors", "note", "updated"]];
+  for (const b of B) { const e = S.b[b.id]; if (e) rows.push([b.id, b.xb, b.fl, SA[e.s] || e.s, e.c, e.f, e.n, e.t]); }
+  rows.push([], ["box", "X-Box", "fault", "note", "reported", "fixed"]);
+  for (const d of DV) { const f = S.f[d.key]; if (f) rows.push([d.key, d.xb, f.on ? "open" : "fixed", f.n, f.t, f.fixed || ""]); }
+  const blob = new Blob(["﻿" + rows.map((r) => r.map(q).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const name = D.title.replace(/\.dxf$/i, "") + "_field_" + new Date().toISOString().slice(0, 10) + ".csv";
+  const file = new File([blob], name, { type: "text/csv" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: name }).catch(() => {}); return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+
+// ---------- pretest: 24 fibers per X-Box, 5 or more passes ----------
+const PASS_MIN = 5, PT = D.pretest || {};
+const PT_X = Object.keys(PT).sort((a, b) => (parseInt(a.slice(1)) || 0) - (parseInt(b.slice(1)) || 0));
+const ST = { not: ["لسه", "#f1f5f9", "#475569"], part: ["ناقص", "#fef3c7", "#92400e"], pass: ["ناجح", "#d1fae5", "#065f46"], fail: ["فيه ساقط", "#fee2e2", "#b91c1c"] };
+const STEN = { not: "Not tested", part: "Incomplete", pass: "Passed", fail: "Has fails" };
+function fplan(f) { if (f > 16) return { spare: true, port: 0, hub: 0, links: "" }; const hub = Math.ceil(f / 2); return { spare: false, port: Math.ceil(hub / 2), hub, links: f % 2 ? "L1–L2" : "L3–L4" }; }
+function parsePower(t) { t = String(t ?? "").trim().replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[٫,]/g, "."); if (!t) return null; return /^[-+]?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN; }
+const required = (x) => (PT[x] || []).filter((h) => h <= 8).flatMap((h) => [2 * h - 1, 2 * h]);
+function ptSum(x) {
+  const r = S.p[x] || {}, need = required(x); let tested = 0; const failed = [];
+  for (let f = 1; f <= 24; f++) { const p = r[f]; if (p == null) continue; if (need.includes(f)) tested++; if (p < PASS_MIN) failed.push(f); }
+  const st = failed.length ? "fail" : tested === 0 ? "not" : tested >= need.length ? "pass" : "part";
+  return { tested, need: need.length, failed, st };
+}
+const tag = (st) => `<span class="tag" style="background:${ST[st][1]};color:${ST[st][2]}">${ST[st][0]}</span>`;
+function pretestList() {
+  selected = null; sheet.classList.add("open"); draw();
+  const list = PT_X.filter((x) => !onlyX || x === onlyX), n = { pass: 0, fail: 0, part: 0, not: 0 };
+  list.forEach((x) => n[ptSum(x).st]++);
+  body.innerHTML = `<button class="x" onclick="closeSheet()">×</button>
+    <div class="sub">${esc(D.title)}</div><h2>Pretest</h2>
+    <p style="margin:6px 0 0;font-size:13px;color:#64748b;direction:rtl">قراءة الباور لكل فرعة على الـ X-Box. ${PASS_MIN} أو أكتر = ناجح.</p>
+    <table style="margin-top:8px">${["pass", "fail", "part", "not"].map((k) => `<tr><td>${tag(k)}</td><td>${n[k]}</td></tr>`).join("")}</table>
+    <div class="pt-grid">${list.map((x) => { const s = ptSum(x); return `<button data-x="${esc(x)}">${tag(s.st)}<b>${esc(x)}</b><small>${(PT[x] || []).length} hubs · ${s.tested}/${s.need}${s.failed.length ? ` · <span style="color:#dc2626">${s.failed.length} fail</span>` : ""}</small></button>`; }).join("")}</div>
+    <button class="btn blue" id="pt-xlsx">⬇ ملف Excel للـ Pretest</button>`;
+  body.querySelectorAll("[data-x]").forEach((el) => el.onclick = () => pretestX(el.dataset.x));
+  body.querySelector("#pt-xlsx").onclick = exportPretest;
+}
+function ptShare(x) {
+  const s = ptSum(x), r = S.p[x] || {}, lines = [`Pretest ${x} — ${ST[s.st][0]}`, `${s.tested}/${s.need} فرعة متقاسة`];
+  for (let f = 1; f <= 24; f++) if (r[f] != null) { const p = fplan(f); lines.push(`F${f}${p.spare ? " (احتياطي)" : ` H${p.hub} ${p.links}`}: ${r[f]} ${r[f] >= PASS_MIN ? "✅" : "❌"}`); }
+  if (s.failed.length) lines.push("ساقط: " + s.failed.map((f) => "F" + f).join("، "));
+  return "https://wa.me/?text=" + encodeURIComponent(lines.join("\n"));
+}
+function pretestX(x) {
+  selected = DV.find((d) => d.k === "X" && d.n === x) || null; sheet.classList.add("open"); draw();
+  const hubs = PT[x] || [], r = S.p[x] || {};
+  const row = (f) => { const p = fplan(f), off = !p.spare && !hubs.includes(p.hub), v = r[f];
+    return `<div class="pt-row${off ? " off" : ""}"><b>F${f}</b><span class="what">${p.spare ? "احتياطي" : `<b style="color:#0f172a">H${p.hub}</b> · ${p.links}${off ? " · مش في الرسمة" : ""}`}</span>
+      <input data-f="${f}" inputmode="decimal" placeholder="—" value="${v ?? ""}"><span class="res" id="res-${f}"></span></div>`; };
+  const ports = [1, 2, 3, 4].map((pt) => `<div class="pt-port"><header>Port ${pt}<small>H${2 * pt - 1} · H${2 * pt}</small></header>${[0, 1, 2, 3].map((i) => row(4 * pt - 3 + i)).join("")}</div>`).join("");
+  body.innerHTML = `<button class="x" onclick="closeSheet()">×</button>
+    <div class="sub">Pretest · ${hubs.length ? hubs.map((h) => "H" + h).join(", ") : "no hubs"}</div><h2>${esc(x)} <span id="pt-tag"></span></h2>
+    <div id="pt-count" style="font-size:13px;color:#64748b;margin-top:4px;direction:rtl"></div>
+    ${hubs.some((h) => h > 8) ? `<div class="warn">الرسمة فيها هاب رقمه أكبر من 8 — مالوش فرعة.</div>` : ""}
+    ${ports}<div class="pt-port"><header>الاحتياطي<small>F17 – F24</small></header>${Array.from({ length: 8 }, (_, i) => row(17 + i)).join("")}</div>
+    <a class="btn green" id="pt-wa" target="_blank" rel="noreferrer" style="display:block;text-align:center;text-decoration:none">إرسال على واتساب</a>
+    <button class="btn ghost" id="pt-back">← كل الـ X-Boxes</button>`;
+  const refresh = () => {
+    const s = ptSum(x), rr = S.p[x] || {};
+    body.querySelector("#pt-tag").innerHTML = tag(s.st);
+    body.querySelector("#pt-count").textContent = `متقاس ${s.tested}/${s.need} · ساقط ${s.failed.length} · الحد \u2066≥ ${PASS_MIN}\u2069`;
+    for (let f = 1; f <= 24; f++) { const el = body.querySelector("#res-" + f), p = rr[f]; el.textContent = p == null ? "" : p >= PASS_MIN ? "Pass" : "Fail"; el.style.color = p == null ? "" : p >= PASS_MIN ? "#047857" : "#dc2626"; }
+    body.querySelector("#pt-wa").href = ptShare(x);
+  };
+  body.querySelectorAll("input[data-f]").forEach((el) => {
+    el.oninput = () => el.classList.toggle("bad", Number.isNaN(parsePower(el.value)));
+    el.onchange = () => { const v = parsePower(el.value); if (Number.isNaN(v)) { toast("اكتب رقم بس"); return; }
+      S.p[x] = S.p[x] || {}; if (v == null) delete S.p[x][el.dataset.f]; else { S.p[x][el.dataset.f] = v; el.value = v; } S.pt = new Date().toISOString(); save(); refresh(); };
+    el.onkeydown = (ev) => { if (ev.key === "Enter") el.blur(); };
+  });
+  body.querySelector("#pt-back").onclick = () => pretestList();
+  refresh();
+}
+
+// ---------- tiny .xlsx writer (no internet, no library) ----------
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b) { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+function zip(files) {
+  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+  const u16 = (v) => [v & 255, (v >>> 8) & 255], u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+  for (const [name, text] of files) {
+    const n = enc.encode(name), d = enc.encode(text), c = crc32(d);
+    const head = [...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(d.length), ...u32(d.length), ...u16(n.length), ...u16(0)];
+    parts.push(new Uint8Array(head), n, d);
+    central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(d.length), ...u32(d.length), ...u16(n.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), n);
+    off += head.length + n.length + d.length;
+  }
+  const size = central.reduce((a, b) => a + b.length, 0);
+  return new Blob([...parts, ...central, new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(size), ...u32(off), ...u16(0)])],
+    { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+// styles: 1 header, 2 green, 3 red, 4 amber, 5 grey, 6 muted text, 7 bold
+function xlsx(sheets) {
+  const x = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const col = (i) => { let s = ""; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  const sheetXml = (sh) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${sh.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${sh.rows.map((row, r) => `<row r="${r + 1}">${row.map((cell, c) => {
+      if (cell == null) return ""; const [v, s] = Array.isArray(cell) ? cell : [cell, 0]; const ref = col(c) + (r + 1), st = s ? ` s="${s}"` : "";
+      if (v === "" || v == null) return s ? `<c r="${ref}"${st}/>` : "";
+      return typeof v === "number" ? `<c r="${ref}"${st}><v>${v}</v></c>` : `<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${x(v)}</t></is></c>`;
+    }).join("")}</row>`).join("")}</sheetData><autoFilter ref="A1:${col(sh.widths.length - 1)}${sh.rows.length}"/></worksheet>`;
+  const fill = (c) => `<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/><bgColor indexed="64"/></patternFill></fill>`;
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FF94A3B8"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
+<fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill("D1FAE5")}${fill("FEE2E2")}${fill("FEF3C7")}${fill("F1F5F9")}${fill("1E3A8A")}</fills>
+<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="6" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="5" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const files = [
+    ["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`],
+    ["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${x(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`],
+    ["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ["xl/styles.xml", styles],
+    ...sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s)]),
+  ];
+  return zip(files);
+}
+function exportPretest() {
+  const H = (a) => a.map((v) => [v, 1]);
+  const STF = { pass: 2, fail: 3, part: 4, not: 5 };
+  const sum = [H(["X-Box", "Hubs in drawing", "Fibers needed", "Tested", "Passed readings", "Failed readings", "Result", "النتيجة", "Failed fibers"])];
+  const det = [H(["X-Box", "Fiber", "Port", "Hub", "Links", "Power", "Result", "Needed"])];
+  const tot = [0, 0, 0, 0];
+  for (const x of PT_X) {
+    const s = ptSum(x), r = S.p[x] || {}, need = required(x);
+    const passed = Object.values(r).filter((p) => p >= PASS_MIN).length;
+    const vals = [s.need, s.tested, passed, s.failed.length]; vals.forEach((v, i) => (tot[i] += v));
+    sum.push([x, (PT[x] || []).map((h) => "H" + h).join(", ") || "—", ...vals, [STEN[s.st], STF[s.st]], [ST[s.st][0], STF[s.st]], s.failed.map((f) => "F" + f).join(", ")]);
+    for (let f = 1; f <= 24; f++) {
+      const p = fplan(f), v = r[f] ?? "", needed = need.includes(f), m = needed ? 0 : 6;
+      det.push([[x, m], ["F" + f, m], [p.port ? "P" + p.port : "Spare", m], [p.hub ? "H" + p.hub : "", m], [p.links.replace("–", "-"), m],
+        [v, v === "" && needed ? 4 : m], v === "" ? "" : [v >= PASS_MIN ? "Pass" : "Fail", v >= PASS_MIN ? 2 : 3], [needed ? "Yes" : p.spare ? "Spare" : "Hub not drawn", m]]);
+    }
+  }
+  sum.push([], [["Total", 7], "", ...tot.map((v) => [v, 7])], [], [`Pass = reading ≥ ${PASS_MIN}. ${D.title}`]);
+  const blob = xlsx([{ name: "Summary", rows: sum, widths: [10, 30, 13, 10, 14, 14, 13, 12, 30] }, { name: "Readings", rows: det, widths: [10, 8, 8, 8, 10, 10, 10, 14] }]);
+  const name = D.title.replace(/\.dxf$/i, "") + "_pretest_" + new Date().toISOString().slice(0, 10) + ".xlsx";
+  const file = new File([blob], name, { type: blob.type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: name }).catch(() => {}); return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ---------- search ----------
+const q = document.getElementById("q"), res = document.getElementById("results");
+q.oninput = () => {
+  const t = q.value.trim().toLowerCase().replace(/\s+/g, ""); if (t.length < 2) { res.style.display = "none"; return; }
+  const hits = [];
+  for (const b of B) if (b.id.toLowerCase().includes(t) || (b.name || "").toLowerCase().includes(t)) { hits.push(["building", b, b.id, b.xb]); if (hits.length > 12) break; }
+  for (const d of DV) if (d.key.toLowerCase().includes(t)) { hits.push(["box", d, d.key, ROLE[d.k]]); if (hits.length > 24) break; }
+  res.innerHTML = hits.map(([k, it, a, b], i) => `<button data-i="${i}"><span>${esc(a)}</span><small>${esc(b)}</small></button>`).join("") || `<button><small>مفيش نتايج</small></button>`;
+  res.style.display = "block";
+  res.querySelectorAll("[data-i]").forEach((el) => el.onclick = () => { const [k, it] = hits[+el.dataset.i]; res.style.display = "none"; q.blur(); goTo(it); open({ kind: k, item: it }); });
+};
+q.onblur = () => setTimeout(() => (res.style.display = "none"), 200);
+
+// ---------- controls ----------
+const xsel = document.getElementById("xsel");
+Object.keys(D.colors).forEach((x) => { const o = document.createElement("option"); o.value = o.textContent = x; xsel.appendChild(o); });
+xsel.onchange = () => { onlyX = xsel.value; const z = xLabels[onlyX]; if (z) { view.cx = z.c[0]; view.cy = z.c[1]; view.k = clampK(W / 4000); } draw(); };
+const setMode = (m) => { mode = m; document.getElementById("m-status").classList.toggle("on", m === "status"); document.getElementById("m-x").classList.toggle("on", m === "x"); draw(); };
+document.getElementById("m-status").onclick = () => setMode("status");
+document.getElementById("m-x").onclick = () => setMode("x");
+document.getElementById("zin").onclick = () => zoomAt(1.6, W / 2, H / 2);
+document.getElementById("zout").onclick = () => zoomAt(1 / 1.6, W / 2, H / 2);
+document.getElementById("fit").onclick = fit;
+document.getElementById("sum").onclick = summary;
+document.getElementById("pt").onclick = () => pretestList();
+
+function toast(t, ms = 3500) { const el = document.getElementById("toast"); el.textContent = t; el.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => (el.style.display = "none"), ms); }
+
+// ---------- GPS ----------
+function latLonToUtm(lat, lon, zone) {
+  const a = 6378137, f = 1 / 298.257223563, k0 = 0.9996, e2 = f * (2 - f), ep2 = e2 / (1 - e2);
+  const phi = lat * Math.PI / 180, lam = lon * Math.PI / 180, lam0 = ((zone - 1) * 6 - 180 + 3) * Math.PI / 180;
+  const N = a / Math.sqrt(1 - e2 * Math.sin(phi) ** 2), T = Math.tan(phi) ** 2, C = ep2 * Math.cos(phi) ** 2, A = Math.cos(phi) * (lam - lam0);
+  const M = a * ((1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256) * phi - (3 * e2 / 8 + 3 * e2 ** 2 / 32 + 45 * e2 ** 3 / 1024) * Math.sin(2 * phi)
+    + (15 * e2 ** 2 / 256 + 45 * e2 ** 3 / 1024) * Math.sin(4 * phi) - (35 * e2 ** 3 / 3072) * Math.sin(6 * phi));
+  const x = k0 * N * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T ** 2 + 72 * C - 58 * ep2) * A ** 5 / 120) + 500000;
+  let y = k0 * (M + N * Math.tan(phi) * (A ** 2 / 2 + (5 - T + 9 * C + 4 * C ** 2) * A ** 4 / 24 + (61 - 58 * T + T ** 2 + 600 * C - 330 * ep2) * A ** 6 / 720));
+  if (!D.north) y += 10000000;
+  return [x, y];
+}
+let watching = null, centred = false;
+document.getElementById("gps").onclick = () => {
+  const btn = document.getElementById("gps");
+  if (me) { goTo(me, false); return; }
+  if (!("geolocation" in navigator)) { toast("الموبايل مش بيدعم الـ GPS"); return; }
+  btn.classList.add("on"); toast("بدوّر على مكانك…");
+  watching = navigator.geolocation.watchPosition((p) => {
+    const [E, N] = latLonToUtm(p.coords.latitude, p.coords.longitude, D.zone);
+    me = { x: (E - D.origin[0]) * 10, y: (N - D.origin[1]) * 10, acc: p.coords.accuracy };
+    const off = Math.hypot(Math.max(-me.x, 0, me.x - D.size[0]), Math.max(-me.y, 0, me.y - D.size[1])) / 10;
+    if (off > 1500) toast(`انت على بعد ${(off / 1000).toFixed(1)} كم من الرسمة`);
+    else if (!centred) { centred = true; goTo(me); }
+    draw();
+  }, (err) => {
+    btn.classList.remove("on");
+    toast(err.code === 1 ? "اسمح للمتصفح يستخدم الـ Location. لو الملف مفتوح من الموبايل ومش راضي، افتحه من Chrome." : "مش لاقي إشارة GPS. اطلع مكان مفتوح.", 6000);
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+};
+
+addEventListener("resize", resize);
+resize(); fit();
+</script>
+</body>
+</html>

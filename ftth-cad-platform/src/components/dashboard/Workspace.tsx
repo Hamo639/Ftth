@@ -1,0 +1,133 @@
+"use client";
+
+import { useState } from "react";
+import NetworkExplorer from "@/components/NetworkExplorer";
+import { type ExcelKind, exportExcel, type Report } from "@/lib/api";
+import { useCores } from "@/lib/cores";
+import { supabase } from "@/lib/supabase";
+import CoresView from "./CoresView";
+import OverviewView from "./OverviewView";
+import { useFaults } from "@/lib/faults";
+import { usePretest } from "@/lib/pretest";
+import PretestView from "./PretestView";
+import DailyReport from "./DailyReport";
+import FaultsView from "./FaultsView";
+import MaterialsView from "./MaterialsView";
+import Sidebar, { BottomNav, type View } from "./Sidebar";
+import Topbar from "./Topbar";
+
+function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+interface WorkspaceProps {
+  getFile: () => Promise<File>; // the DXF, downloaded only when an export needs it
+  fileKey: string;
+  report: Report;
+  userEmail: string;
+  notice?: string | null;
+  onStartOver: () => void;
+}
+
+/** Everything after a drawing is analysed. Remounted per drawing, so the cores store loads its own data. */
+export default function Workspace({ getFile, fileKey, report, userEmail, notice, onStartOver }: WorkspaceProps) {
+  const cores = useCores(report.source, fileKey);
+  const faults = useFaults(cores.drawingId);
+  const pretest = usePretest(cores.drawingId);
+  const [view, setView] = useState<View>("overview");
+  const [mapX, setMapX] = useState<string | null>(null);
+  const [focusHandle, setFocusHandle] = useState<string | null>(null);
+  const [exporting, setExporting] = useState<ExcelKind | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  async function download(kind: ExcelKind) {
+    setExporting(kind);
+    setExportError(null);
+    try {
+      const { blob, filename } = await exportExcel(await getFile(), cores.entries, kind, pretest.byXBox());
+      saveBlob(blob, filename);
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : "Unexpected error");
+    } finally {
+      setExporting(null);
+    }
+  }
+
+  function openMap(options: { x?: string | null; handle?: string | null }) {
+    setMapX(options.x ?? null);
+    setFocusHandle(options.handle ?? null);
+    setView("map");
+  }
+
+  const opened = Object.values(cores.entries).filter((e) => e.opened).length;
+
+  return (
+    <div className="flex h-dvh bg-slate-50 text-slate-900">
+      <Sidebar
+        view={view}
+        onChange={setView}
+        openedCount={opened}
+        buildingCount={report.summary.buildings}
+        faults={faults.open.length}
+      />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Topbar
+          source={report.source}
+          onStartOver={onStartOver}
+          onSignOut={() => void supabase().auth.signOut()}
+          userEmail={userEmail}
+          sync={cores.state}
+          syncError={cores.error}
+          onExport={download}
+          exporting={exporting}
+          exportError={exportError}
+        />
+        {exportError && (
+          <p className="border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700 sm:hidden">{exportError}</p>
+        )}
+        {notice && (
+          <p className="border-b border-amber-200 bg-amber-50 px-6 py-2 text-sm text-amber-800">{notice}</p>
+        )}
+        <main className="flex-1 overflow-y-auto p-3 pb-24 sm:p-6 md:pb-6">
+          {view === "overview" && (
+            <OverviewView report={report} cores={cores.entries} onOpenMap={(x) => openMap({ x })} />
+          )}
+          {view === "map" && (
+            <NetworkExplorer
+              key={`${mapX ?? "all"}-${focusHandle ?? "none"}`}
+              report={report}
+              initialX={mapX}
+              focusHandle={focusHandle}
+              cores={cores}
+              faults={faults}
+            />
+          )}
+          {view === "cores" && (
+            <CoresView report={report} cores={cores} onShowOnMap={(handle) => openMap({ handle })} />
+          )}
+          {view === "pretest" && (
+            <PretestView
+              report={report}
+              pretest={pretest}
+              onDownload={() => void download("pretest")}
+              downloading={exporting === "pretest"}
+            />
+          )}
+          {view === "faults" && (
+            <FaultsView report={report} faults={faults} onShowOnMap={(handle) => openMap({ handle })} />
+          )}
+          {view === "materials" && (
+            <MaterialsView report={report} onDownload={() => void download("bom")} downloading={exporting === "bom"} />
+          )}
+          {view === "report" && <DailyReport report={report} entries={cores.entries} faults={faults.faults} />}
+        </main>
+        <BottomNav view={view} onChange={setView} faults={faults.open.length} />
+      </div>
+    </div>
+  );
+}

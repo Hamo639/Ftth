@@ -1,0 +1,26 @@
+@"
+# secrets
+.env
+.env.*
+!.env.local.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+.vercel/
+
+# drawings and generated files (client data)
+*.dxf
+*.xlsx
+ftth-cad-backend/samples/
+ftth-cad-backend/output/
+"@ | Set-Content -Encoding utf8 .gitignore
