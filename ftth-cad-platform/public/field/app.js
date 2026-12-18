@@ -76,48 +76,47 @@ const sx = (x) => (x - view.cx) * view.k + W / 2, sy = (y) => H / 2 - (y - view.
 const wx = (px) => (px - W / 2) / view.k + view.cx, wy = (py) => view.cy - (py - H / 2) / view.k;
 const widthM = () => W / view.k / 10;
 
-// ---------- fast drawing ----------
-// draw() only asks for a frame; many calls in one frame cost one drawing.
-// While a finger is moving the map, the last full picture is just moved/scaled (cheap),
-// and the full map is redrawn as soon as the finger rests or lifts.
-let queued = false, gesture = false, snap = null, settle = 0;
-const snapCv = document.createElement("canvas"), snapCtx = snapCv.getContext("2d");
-function draw() { if (!queued) { queued = true; requestAnimationFrame(frame); } }
-function frame() { queued = false; if (gesture && snap) drawSnap(); else drawNow(); }
-function takeSnap() { snapCv.width = cv.width; snapCv.height = cv.height; snapCtx.drawImage(cv, 0, 0); snap = { cx: view.cx, cy: view.cy, k: view.k }; }
-function drawSnap() {
-  const s = view.k / snap.k;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = "#f8fafc"; ctx.fillRect(0, 0, W, H);
-  ctx.translate(W / 2 + (snap.cx - view.cx) * view.k, H / 2 - (snap.cy - view.cy) * view.k); ctx.scale(s, s); ctx.translate(-W / 2, -H / 2);
-  ctx.drawImage(snapCv, 0, 0, W, H);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  clearTimeout(settle); settle = setTimeout(() => { if (gesture) { drawNow(); takeSnap(); } }, 140);
+// ---------- theme ----------
+const PAL = {
+  light: { bg: "#f7f9fc", foot: "#e6ebf2", footLine: "#d3dae5", halo: "#ffffff", ink: "#334155", ink2: "#475569", mark: "#ffffff", gray: "#c7d0dc", todo: "#94a3b8", zoneA: 0.05, zoneX: 0.12, me: "#2563eb" },
+  dark: { bg: "#0b1324", foot: "#172238", footLine: "#24324d", halo: "#0b1324", ink: "#d3dceb", ink2: "#a3b1c6", mark: "#0b1324", gray: "#3a4a66", todo: "#64748b", zoneA: 0.07, zoneX: 0.16, me: "#3b82f6" },
+};
+let P = PAL[document.documentElement.dataset.theme] || PAL.light;
+function setTheme(t) {
+  document.documentElement.dataset.theme = t; P = PAL[t];
+  try { localStorage.setItem("ftth-theme", t); } catch (e) {}
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t === "dark" ? "#0a1020" : "#2563eb";
+  const b = document.getElementById("theme");
+  if (b) b.innerHTML = t === "dark" ? '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>' : '<svg class="i" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+  draw(); if (tab !== "map") renderPage();
 }
-function gestureStart() { if (gesture) return; gesture = true; if (queued) { drawNow(); } takeSnap(); }
-function gestureEnd() { if (!gesture) return; gesture = false; clearTimeout(settle); draw(); }
+
+// ---------- drawing ----------
+// draw() asks for one frame; many calls in the same frame draw once, with all the data, every frame.
+let queued = false, legendHtml = "";
+function draw() { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; drawNow(); }); } }
 const seen = (bb, v) => bb[2] >= v[0] && bb[0] <= v[2] && bb[3] >= v[1] && bb[1] <= v[3];
-let legendHtml = "";
 
 function drawNow() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = P.bg; ctx.fillRect(0, 0, W, H);
   ctx.setTransform(view.k * dpr, 0, 0, -view.k * dpr, (W / 2 - view.cx * view.k) * dpr, (H / 2 + view.cy * view.k) * dpr);
   const px = 1 / view.k, pad = 20 / view.k, V = [wx(0) - pad, wy(H) - pad, wx(W) + pad, wy(0) + pad];
   for (const z of ZONES) {
     if (!seen(z.bb, V)) continue;
     const c = D.colors[z.label] || "#94a3b8", dim = onlyX && z.label !== onlyX;
-    ctx.globalAlpha = dim ? 0.02 : (mode === "x" ? 0.12 : 0.05); ctx.fillStyle = c; ctx.fill(z.path);
+    ctx.globalAlpha = dim ? 0.02 : (mode === "x" ? P.zoneX : P.zoneA); ctx.fillStyle = c; ctx.fill(z.path);
     ctx.globalAlpha = dim ? 0.15 : 0.9; ctx.strokeStyle = c; ctx.lineWidth = 1.6 * px; ctx.stroke(z.path);
   }
   ctx.globalAlpha = 1;
-  ctx.fillStyle = "#e2e8f0"; ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 0.6 * px;
+  ctx.fillStyle = P.foot; ctx.strokeStyle = P.footLine; ctx.lineWidth = 0.6 * px;
   for (const f of FOOT) if (seen(f.bb, V)) { ctx.fill(f.path); ctx.stroke(f.path); }
   for (const o of OUT) {
     const b = o.b; if (onlyX && b && b.xb !== onlyX) continue;
     if (!seen(o.bb, V)) continue;
     let c;
     if (mode === "status") { const s = b ? statusOf(b.id) : "not_started"; c = SC[s]; ctx.globalAlpha = s === "not_started" ? 0.35 : 0.8; }
-    else if (mode === "install") { c = "#94a3b8"; ctx.globalAlpha = 0.25; }
+    else if (mode === "install") { c = P.todo; ctx.globalAlpha = 0.25; }
     else { c = (b && D.colors[b.xb]) || "#94a3b8"; ctx.globalAlpha = 0.35; }
     ctx.fillStyle = c; ctx.fill(o.path); ctx.globalAlpha = 1;
     const warn = b && mode === "status" && check(b);
@@ -127,10 +126,10 @@ function drawNow() {
   if (nav && nav.path) {
     ctx.lineJoin = "round"; ctx.lineCap = "round";
     const line = () => { ctx.beginPath(); nav.path.forEach(([x, y], i) => (i ? ctx.lineTo(sx(x), sy(y)) : ctx.moveTo(sx(x), sy(y)))); };
-    line(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 9; ctx.stroke();
+    line(); ctx.strokeStyle = P.halo; ctx.lineWidth = 9; ctx.stroke();
     line(); ctx.strokeStyle = "#2563eb"; ctx.lineWidth = 5; ctx.stroke();
     const [tx, ty] = nav.path[nav.path.length - 1];
-    ctx.beginPath(); ctx.arc(sx(tx), sy(ty), 10, 0, 7); ctx.fillStyle = "#dc2626"; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "#fff"; ctx.stroke();
+    ctx.beginPath(); ctx.arc(sx(tx), sy(ty), 10, 0, 7); ctx.fillStyle = "#dc2626"; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = P.mark; ctx.stroke();
   }
   const wm = widthM();
   // buildings without an outline (or zoomed in): dots
@@ -139,8 +138,8 @@ function drawNow() {
     if (wm > 900 && outlined.has(b.h)) continue;
     const X = sx(b.x), Y = sy(b.y); if (X < -10 || Y < -10 || X > W + 10 || Y > H + 10) continue;
     ctx.beginPath(); ctx.arc(X, Y, wm > 900 ? 3 : 5, 0, 7);
-    ctx.fillStyle = mode === "status" ? SC[statusOf(b.id)] : mode === "install" ? "#cbd5e1" : "#fff"; ctx.fill();
-    ctx.lineWidth = 1.5; ctx.strokeStyle = mode === "x" ? (D.colors[b.xb] || "#94a3b8") : "#fff"; ctx.stroke();
+    ctx.fillStyle = mode === "status" ? SC[statusOf(b.id)] : mode === "install" ? P.gray : P.mark; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = mode === "x" ? (D.colors[b.xb] || "#94a3b8") : P.mark; ctx.stroke();
   }
   // boxes when zoomed in; X-Box cabinets always
   const faults = new Set(faulty().map((d) => d.h));
@@ -150,35 +149,35 @@ function drawNow() {
     if (wm > 700 && d.k !== "X" && !faults.has(d.h) && !ic) continue;
     const X = sx(d.x), Y = sy(d.y); if (X < -20 || Y < -20 || X > W + 20 || Y > H + 20) continue;
     const big = mode === "install" && wm <= 700 ? 1.35 : 1;
-    const c = ic || (mode === "install" && installable(d) ? "#94a3b8" : D.colors[d.xb] || "#475569"), r = (d.k === "X" ? 8 : d.k === "H" ? 6 : d.k === "C" ? 5 : 4) * (d.k === "X" ? 1 : big);
+    const c = ic || (mode === "install" && installable(d) ? P.todo : D.colors[d.xb] || "#475569"), r = (d.k === "X" ? 8 : d.k === "H" ? 6 : d.k === "C" ? 5 : 4) * (d.k === "X" ? 1 : big);
     ctx.beginPath();
     if (d.k === "C") { ctx.moveTo(X, Y - r); ctx.lineTo(X + r, Y + r * 0.8); ctx.lineTo(X - r, Y + r * 0.8); ctx.closePath(); }
     else if (d.k === "F") ctx.arc(X, Y, r, 0, 7); else ctx.rect(X - r, Y - r, 2 * r, 2 * r);
-    ctx.fillStyle = d.k === "X" ? "#fff" : c; ctx.fill(); ctx.lineWidth = d.k === "X" ? 3 : 1.2; ctx.strokeStyle = d.k === "X" ? c : "#fff"; ctx.stroke();
+    ctx.fillStyle = d.k === "X" ? P.mark : c; ctx.fill(); ctx.lineWidth = d.k === "X" ? 3 : 1.2; ctx.strokeStyle = d.k === "X" ? c : P.mark; ctx.stroke();
     if (faults.has(d.h)) {
       ctx.beginPath(); ctx.arc(X, Y, 11, 0, 7); ctx.fillStyle = blink ? "rgba(220,38,38,.95)" : "rgba(220,38,38,.25)"; ctx.fill();
-      ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.stroke();
+      ctx.lineWidth = 2; ctx.strokeStyle = P.mark; ctx.stroke();
     }
   }
   // labels
   ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
-  const label = (t, X, Y, size, color, weight) => { ctx.font = `${weight || 600} ${size}px Segoe UI, Arial`; ctx.lineWidth = 3; ctx.strokeStyle = "#fff"; ctx.strokeText(t, X, Y); ctx.fillStyle = color; ctx.fillText(t, X, Y); };
-  if (wm < 260) for (const b of B) { if (onlyX && b.xb !== onlyX) continue; const X = sx(b.x), Y = sy(b.y); if (X > -40 && Y > -10 && X < W + 40 && Y < H + 10) label(b.id.replace(/^A-H_/, ""), X, Y - 12, 11, "#334155"); }
-  if (wm < 130) for (const d of DV) { if (d.k === "X" || (onlyX && d.xb !== onlyX)) continue; const X = sx(d.x), Y = sy(d.y); if (X > -40 && Y > -10 && X < W + 40 && Y < H + 10) label(d.n, X + 18, Y + 1, 10, "#475569", 500); }
-  for (const [lbl, z] of Object.entries(xLabels)) { if (onlyX && lbl !== onlyX) continue; label(lbl, sx(z.c[0]), sy(z.c[1]), Math.max(12, Math.min(20, 2600 / wm)), D.colors[lbl] || "#334155", 800); }
+  const label = (t, X, Y, size, color, weight) => { ctx.font = `${weight || 600} ${size}px system-ui, Segoe UI, Roboto, Arial`; ctx.lineWidth = 3; ctx.strokeStyle = P.halo; ctx.strokeText(t, X, Y); ctx.fillStyle = color; ctx.fillText(t, X, Y); };
+  if (wm < 260) for (const b of B) { if (onlyX && b.xb !== onlyX) continue; const X = sx(b.x), Y = sy(b.y); if (X > -40 && Y > -10 && X < W + 40 && Y < H + 10) label(b.id.replace(/^A-H_/, ""), X, Y - 12, 11, P.ink); }
+  if (wm < 130) for (const d of DV) { if (d.k === "X" || (onlyX && d.xb !== onlyX)) continue; const X = sx(d.x), Y = sy(d.y); if (X > -40 && Y > -10 && X < W + 40 && Y < H + 10) label(d.n, X + 18, Y + 1, 10, P.ink2, 500); }
+  for (const [lbl, z] of Object.entries(xLabels)) { if (onlyX && lbl !== onlyX) continue; label(lbl, sx(z.c[0]), sy(z.c[1]), Math.max(12, Math.min(20, 2600 / wm)), D.colors[lbl] || P.ink, 800); }
   if (me) {
     const X = sx(me.x), Y = sy(me.y), acc = Math.max(8, me.acc * 10 * view.k);
     ctx.beginPath(); ctx.arc(X, Y, acc, 0, 7); ctx.fillStyle = "rgba(37,99,235,.12)"; ctx.fill();
     if (me.heading != null) { const a = (me.heading - 90) * Math.PI / 180; ctx.beginPath(); ctx.moveTo(X + Math.cos(a) * 20, Y + Math.sin(a) * 20); ctx.lineTo(X + Math.cos(a + 2.5) * 10, Y + Math.sin(a + 2.5) * 10); ctx.lineTo(X + Math.cos(a - 2.5) * 10, Y + Math.sin(a - 2.5) * 10); ctx.closePath(); ctx.fillStyle = "#2563eb"; ctx.fill(); }
-    ctx.beginPath(); ctx.arc(X, Y, 8, 0, 7); ctx.fillStyle = me.manual ? "#7c3aed" : "#2563eb"; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "#fff"; ctx.stroke();
+    ctx.beginPath(); ctx.arc(X, Y, 8, 0, 7); ctx.fillStyle = me.manual ? "#7c3aed" : P.me; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = P.halo; ctx.stroke();
   }
   if (selected) {
     const X = sx(selected.x), Y = sy(selected.y);
-    ctx.beginPath(); ctx.arc(X, Y, 14, 0, 7); ctx.lineWidth = 3; ctx.strokeStyle = "#0f172a"; ctx.stroke();
+    ctx.beginPath(); ctx.arc(X, Y, 14, 0, 7); ctx.lineWidth = 3; ctx.strokeStyle = P.ink; ctx.stroke();
   }
   legend();
 }
-setInterval(() => { if (!gesture && tab === "map" && faulty().length) { blink = !blink; draw(); } }, 600);
+setInterval(() => { if (tab === "map" && faulty().length) { blink = !blink; draw(); } }, 600);
 
 function setLegend(el, html) { if (html !== legendHtml) { legendHtml = html; el.innerHTML = html; } }
 function legend() {
@@ -203,7 +202,7 @@ const pts = new Map(); let drag = null, pinch = null, moved = false;
 cv.addEventListener("pointerdown", (e) => {
   pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-  if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), k: view.k, mx: wx((a.x + b.x) / 2), my: wy((a.y + b.y) / 2) }; drag = null; moved = true; gestureStart(); }
+  if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), k: view.k, mx: wx((a.x + b.x) / 2), my: wy((a.y + b.y) / 2) }; drag = null; moved = true; }
   else { drag = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy }; moved = false; }
 });
 cv.addEventListener("pointermove", (e) => {
@@ -215,18 +214,16 @@ cv.addEventListener("pointermove", (e) => {
   }
   if (!drag) return;
   if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 6) moved = true;
-  if (moved) { gestureStart(); view.cx = drag.cx - (e.clientX - drag.x) / view.k; view.cy = drag.cy + (e.clientY - drag.y) / view.k; draw(); }
+  if (moved) { view.cx = drag.cx - (e.clientX - drag.x) / view.k; view.cy = drag.cy + (e.clientY - drag.y) / view.k; draw(); }
 });
 const end = (e) => {
   pts.delete(e.pointerId);
-  if (!pts.size) gestureEnd();
   if (pinch) { if (pts.size < 2) pinch = null; return; }
   if (drag && !moved && e.type === "pointerup") tap(e.clientX, e.clientY);
   drag = null;
 };
 cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
-let wheelEnd = 0;
-cv.addEventListener("wheel", (e) => { e.preventDefault(); gestureStart(); clearTimeout(wheelEnd); wheelEnd = setTimeout(gestureEnd, 200); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, e.clientX, e.clientY); }, { passive: false });
+cv.addEventListener("wheel", (e) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, e.clientX, e.clientY); }, { passive: false });
 const clampK = (k) => Math.max(Math.min(W / D.size[0], H / D.size[1]) * 0.3, Math.min(k, 20));
 function zoomAt(f, X, Y) { const x = wx(X), y = wy(Y); view.k = clampK(view.k * f); view.cx = x - (X - W / 2) / view.k; view.cy = y + (Y - H / 2) / view.k; draw(); }
 
@@ -303,7 +300,7 @@ function renderBuilding(b) {
 const DVH = new Map(DV.map((d) => [d.h, d]));
 function boxRowHtml(d) {
   const i = S.i[d.key] || {}, dl = design(d);
-  return `<div class="irow"><i style="background:${icol(d) || "#cbd5e1"}"></i>
+  return `<div class="irow"><i style="background:${icol(d) || "var(--line2)"}"></i>
     <button class="iname" data-box="${d.h}"><b>${esc(d.n)}</b> <small>${esc(d.fl || "—")} · ${esc(d.kind || ROLE[d.k])}</small><small class="blk">كابل ${dl ?? "—"} م${i.a != null && i.a !== dl ? ` → <b style="color:#b45309">${i.a} م</b>` : ""}${i.s === "problem" || i.c === "problem" ? ' · <b style="color:#dc2626">مشكلة</b>' : ""}${S.f[d.key] && S.f[d.key].on ? ' · <b style="color:#dc2626">⚠ عطل</b>' : ""}${i.n ? ` · ${esc(i.n.slice(0, 30))}` : ""}</small></button>
     <button class="tick${i.s === "installed" ? " on" : ""}${i.s === "problem" ? " bad" : ""}" data-tb="${d.h}">بوكس</button>
     <button class="tick${i.c === "installed" ? " on" : ""}${i.c === "problem" ? " bad" : ""}" data-tc="${d.h}">كابل</button></div>`;
@@ -353,7 +350,7 @@ function renderBox(d) {
     ${d.k === "X" && PT[d.n] ? `<button class="btn blue" id="to-pt">Pretest ${esc(d.n)}</button>` : ""}
     ${direction(d)}
     <div style="margin-top:12px">
-      ${f.on ? `<div class="warn" style="background:#fef2f2;color:#991b1b">⚠ فيه عطل من ${new Date(f.t).toLocaleString()}${f.n ? `<br>${esc(f.n)}` : ""}</div>
+      ${f.on ? `<div class="warn red">⚠ فيه عطل من ${new Date(f.t).toLocaleString()}${f.n ? `<br>${esc(f.n)}` : ""}</div>
         <button class="btn green" id="fix">اتصلح ✓</button>`
       : `<label>العطل<textarea id="f-txt" dir="auto" placeholder="مفيش إشارة، كابل مقطوع…"></textarea></label>
         <button class="btn red" id="rep">⚠ سجّل عطل</button>`}
@@ -389,7 +386,7 @@ function exportCsv() {
 // ---------- pretest: 24 fibers per X-Box, 5 or more passes ----------
 const PASS_MIN = 5, PT = D.pretest || {};
 const PT_X = Object.keys(PT).sort((a, b) => (parseInt(a.slice(1)) || 0) - (parseInt(b.slice(1)) || 0));
-const ST = { not: ["لسه", "#f1f5f9", "#475569"], part: ["ناقص", "#fef3c7", "#92400e"], pass: ["ناجح", "#d1fae5", "#065f46"], fail: ["فيه ساقط", "#fee2e2", "#b91c1c"] };
+const ST = { not: ["لسه", "rgba(100,116,139,.15)", "var(--muted)"], part: ["ناقص", "rgba(245,158,11,.16)", "var(--amber)"], pass: ["ناجح", "rgba(22,163,74,.15)", "var(--green)"], fail: ["فيه ساقط", "rgba(220,38,38,.14)", "var(--red)"] };
 const STEN = { not: "Not tested", part: "Incomplete", pass: "Passed", fail: "Has fails" };
 function fplan(f) { if (f > 16) return { spare: true, port: 0, hub: 0, links: "" }; const hub = Math.ceil(f / 2); return { spare: false, port: Math.ceil(hub / 2), hub, links: f % 2 ? "L1–L2" : "L3–L4" }; }
 function parsePower(t) { t = String(t ?? "").trim().replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[٫,]/g, "."); if (!t) return null; return /^[-+]?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN; }
@@ -411,12 +408,12 @@ function pretestX(x) {
   selected = DV.find((d) => d.k === "X" && d.n === x) || null; sheet.classList.add("open"); draw();
   const hubs = PT[x] || [], r = S.p[x] || {};
   const row = (f) => { const p = fplan(f), off = !p.spare && !hubs.includes(p.hub), v = r[f];
-    return `<div class="pt-row${off ? " off" : ""}"><b>F${f}</b><span class="what">${p.spare ? "احتياطي" : `<b style="color:#0f172a">H${p.hub}</b> · ${p.links}${off ? " · مش في الرسمة" : ""}`}</span>
+    return `<div class="pt-row${off ? " off" : ""}"><b>F${f}</b><span class="what">${p.spare ? "احتياطي" : `<b style="color:var(--ink)">H${p.hub}</b> · ${p.links}${off ? " · مش في الرسمة" : ""}`}</span>
       <input data-f="${f}" inputmode="decimal" placeholder="—" value="${v ?? ""}"><span class="res" id="res-${f}"></span></div>`; };
   const ports = [1, 2, 3, 4].map((pt) => `<div class="pt-port"><header>Port ${pt}<small>H${2 * pt - 1} · H${2 * pt}</small></header>${[0, 1, 2, 3].map((i) => row(4 * pt - 3 + i)).join("")}</div>`).join("");
   body.innerHTML = `<button class="x" onclick="closeSheet()">×</button>
     <div class="sub">Pretest · ${hubs.length ? hubs.map((h) => "H" + h).join(", ") : "no hubs"}</div><h2>${esc(x)} <span id="pt-tag"></span></h2>
-    <div id="pt-count" style="font-size:13px;color:#64748b;margin-top:4px;direction:rtl"></div>
+    <div id="pt-count" style="font-size:13px;color:var(--muted);margin-top:4px;direction:rtl"></div>
     ${hubs.some((h) => h > 8) ? `<div class="warn">الرسمة فيها هاب رقمه أكبر من 8 — مالوش فرعة.</div>` : ""}
     ${ports}<div class="pt-port"><header>الاحتياطي<small>F17 – F24</small></header>${Array.from({ length: 8 }, (_, i) => row(17 + i)).join("")}</div>
     <a class="btn green" id="pt-wa" target="_blank" rel="noreferrer" style="display:block;text-align:center;text-decoration:none">إرسال على واتساب</a>
@@ -629,7 +626,7 @@ function pageInstall() {
     <div class="tiles">${tileHtml("بوكسات اتركبت", bi, scope.length)}${tileHtml("كابلات اتركبت", ci, scope.length)}${tileHtml("متر كابل اتركب", Math.round(um), Math.round(dm), "#2563eb")}${tileHtml("مشاكل", n.problem, null)}</div>
     <div class="chips">${F.map(([id, ar, c]) => `<button data-if="${id}" class="${PG.if === id ? "on" : ""}">${c ? `<i style="background:${c}"></i>` : ""}${ar} <b>${n[id]}</b></button>`).join("")}</div>
     <div class="cards">${list.slice(0, PG.il).map((g) => { const bi2 = g.boxes.filter((d) => (S.i[d.key] || {}).s === "installed").length, ci2 = g.boxes.filter((d) => (S.i[d.key] || {}).c === "installed").length;
-      return `<div class="card"><button class="card-h" ${g.b ? `data-b="${g.b.h}"` : ""}><span class="main"><b>${g.b ? esc(g.b.id) : "هابات وكلوجرات"}</b> <small>${esc(g.xb)}${g.b ? ` · ${esc(g.b.fl || "—")} دور` : ""} · بوكس ${bi2}/${g.boxes.length} · كابل ${ci2}/${g.boxes.length}</small></span><span class="pill" style="background:#f1f5f9;color:#475569">${g.boxes.length}</span></button>
+      return `<div class="card"><button class="card-h" ${g.b ? `data-b="${g.b.h}"` : ""}><span class="main"><b>${g.b ? esc(g.b.id) : "هابات وكلوجرات"}</b> <small>${esc(g.xb)}${g.b ? ` · ${esc(g.b.fl || "—")} دور` : ""} · بوكس ${bi2}/${g.boxes.length} · كابل ${ci2}/${g.boxes.length}</small></span><span class="pill" style="background:var(--soft);color:var(--ink2)">${g.boxes.length}</span></button>
         <div class="ilist" style="margin:0">${g.boxes.map(boxRowHtml).join("")}</div></div>`; }).join("") || `<div class="empty">مفيش بوكسات بالفلتر ده</div>`}</div>
     ${list.length > PG.il ? `<button class="btn ghost more" id="pg-more">اعرض أكتر (${list.length - PG.il} عمارة باقية)</button>` : ""}`;
   const q = page.querySelector("#pg-q"); q.oninput = () => { PG.iq = q.value; PG.il = 30; const pos = q.selectionStart; pageInstall(); const q2 = page.querySelector("#pg-q"); q2.focus(); q2.setSelectionRange(pos, pos); };
@@ -665,7 +662,7 @@ function pageSummary() {
     <div class="cards"><div class="card" style="padding:4px 12px">
       <table>${STATUSES.map(([id, ar, c]) => `<tr><td><span style="color:${c}">●</span> ${ar}</td><td>${n[id]}</td></tr>`).join("")}
       <tr><td style="color:#dc2626">أعطال مفتوحة</td><td>${f.length}</td></tr></table></div>
-      ${xs.length > 1 ? `<div class="card" style="padding:4px 12px"><table><tr><td><b>X</b></td><td style="text-align:center;font-weight:600;color:#64748b">الكور</td><td style="text-align:center;font-weight:600;color:#64748b">بوكس</td><td>كابل</td></tr>${xs.map((x) => {
+      ${xs.length > 1 ? `<div class="card" style="padding:4px 12px"><table><tr><td><b>X</b></td><td style="text-align:center;font-weight:600;color:var(--muted)">الكور</td><td style="text-align:center;font-weight:600;color:var(--muted)">بوكس</td><td>كابل</td></tr>${xs.map((x) => {
         const b2 = B.filter((b) => b.xb === x), d2 = DV.filter((d) => installable(d) && d.xb === x);
         const c2 = b2.filter((b) => ["done", "duct"].includes(statusOf(b.id))).length, nb = b2.length - b2.filter((b) => statusOf(b.id) === "no_cores").length;
         return `<tr data-gx="${x}"><td><b style="color:${D.colors[x]}">${x}</b></td><td style="text-align:center">${pct(c2, nb)}%</td><td style="text-align:center">${pct(d2.filter((d) => (S.i[d.key] || {}).s === "installed").length, d2.length)}%</td><td>${pct(d2.filter((d) => (S.i[d.key] || {}).c === "installed").length, d2.length)}%</td></tr>`; }).join("")}</table></div>` : ""}
@@ -675,8 +672,8 @@ function pageSummary() {
       <button class="btn blue" id="prog">⬇ ملف Excel: الكور والبوكسات والكابلات</button>
       <button class="btn ghost" id="csv">⬇ تصدير CSV</button>
       <div class="two"><button class="btn ghost" id="bk-out">💾 نسخة من شغلي</button><button class="btn ghost" id="bk-in">📥 رجّع نسخة</button></div>
-      ${window.FTTH_APP ? `<button class="btn ghost" id="app-home">📂 الرسومات اللي على الموبايل</button>` : D.app_url ? `<a class="btn ghost" href="${esc(D.app_url)}" style="display:block;text-align:center;text-decoration:none">📲 افتح تطبيق FTTH (أسرع ويتثبت على الموبايل)</a>` : ""}
-      <p style="font-size:12px;color:#64748b;direction:rtl">كل اللي بتسجله متحفظ على الموبايل ده بس، جوه المتصفح. التصدير بيطلّعه ملف تقدر تبعته أو تفتحه على Excel.</p></div>`;
+      ${window.FTTH_APP ? `<button class="btn ghost" id="app-home">📂 الرسومات · إضافة رسمة جديدة</button>` : D.app_url ? `<a class="btn ghost" href="${esc(D.app_url)}" style="display:block;text-align:center;text-decoration:none">📲 افتح تطبيق FTTH (أسرع ويتثبت على الموبايل)</a>` : ""}
+      <p style="font-size:12px;color:var(--muted);direction:rtl">كل اللي بتسجله متحفظ على الموبايل ده بس، جوه المتصفح. التصدير بيطلّعه ملف تقدر تبعته أو تفتحه على Excel.</p></div>`;
   page.querySelectorAll("[data-box]").forEach((el) => el.onclick = () => { const d = DVH.get(el.dataset.box); goTo(d); open({ kind: "box", item: d }); });
   page.querySelectorAll("[data-gx]").forEach((el) => el.onclick = () => { onlyX = el.dataset.gx; xsel.value = onlyX; pageSummary(); });
   page.querySelector("#csv").onclick = exportCsv;
@@ -723,6 +720,7 @@ const xsel = document.getElementById("xsel");
 Object.keys(D.colors).forEach((x) => { const o = document.createElement("option"); o.value = o.textContent = x; xsel.appendChild(o); });
 xsel.onchange = () => { onlyX = xsel.value; const z = xLabels[onlyX]; if (z) { view.cx = z.c[0]; view.cy = z.c[1]; view.k = clampK(W / 4000); } draw(); };
 const setMode = (m) => { mode = m; for (const k of ["status", "install", "x"]) document.getElementById("m-" + k).classList.toggle("on", m === k); draw(); };
+document.getElementById("theme").onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
 document.getElementById("m-status").onclick = () => setMode("status");
 document.getElementById("m-install").onclick = () => setMode("install");
 document.getElementById("m-x").onclick = () => setMode("x");
@@ -908,4 +906,6 @@ function startGps() {
 }
 
 addEventListener("resize", resize);
+setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+if (window.FTTH_APP) { const h = document.getElementById("apphome"); h.hidden = false; h.onclick = () => window.FTTH_APP.home(); }
 resize(); fit(); badges();

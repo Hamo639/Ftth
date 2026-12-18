@@ -21,60 +21,115 @@ HERE = Path(__file__).parent
 DATA_LINE = 'const D = JSON.parse(document.getElementById("ftth-data").textContent);'
 
 HOME_CSS = """
+  [hidden] { display:none !important; }
   #home { position:fixed; inset:0; z-index:50; background:var(--bg); overflow-y:auto; direction:rtl; display:none;
-    padding:max(14px, env(safe-area-inset-top)) 14px 40px; }
-  body.at-home #home { display:block; }
-  body.at-home > :not(#home):not(#upd):not(#toast):not(script) { visibility:hidden; }
-  .hd { display:flex; align-items:center; gap:12px; margin:6px 2px 16px; }
-  .hd img { width:46px; height:46px; border-radius:13px; box-shadow:0 4px 14px rgba(37,99,235,.3); }
-  .hd h1 { margin:0; font-size:21px; } .hd p { margin:2px 0 0; color:var(--muted); font-size:13px; }
-  .hcard { background:#fff; border-radius:16px; padding:14px; box-shadow:0 1px 3px rgba(15,23,42,.07); margin-bottom:10px; }
-  .hcard h2 { font-size:14px; margin:0 0 4px; } .hcard p { font-size:13px; color:var(--muted); margin:4px 0 0; line-height:1.6; }
-  .hbtn { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; border:0; border-radius:13px; padding:14px;
-    font-size:16px; font-weight:700; background:var(--blue); color:#fff; margin-top:10px; text-decoration:none; font-family:inherit; }
-  .hbtn.light { background:#eff6ff; color:#1d4ed8; } .hbtn.green { background:#16a34a; } .hbtn.small { padding:10px; font-size:14px; }
-  .warn { background:#fff7ed; border:1px solid #fed7aa; } .warn h2 { color:#9a3412; }
-  .dw { display:flex; align-items:center; gap:10px; width:100%; border:0; background:#fff; border-radius:16px; padding:14px; margin-bottom:8px;
-    box-shadow:0 1px 3px rgba(15,23,42,.07); text-align:right; font-family:inherit; color:var(--ink); }
-  .dw .ic { width:42px; height:42px; border-radius:12px; background:#eff6ff; color:#2563eb; display:grid; place-items:center; font-size:20px; flex:none; }
-  .dw .tx { flex:1; min-width:0; } .dw b { display:block; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:ltr; text-align:right; }
-  .dw small { color:var(--muted); font-size:12px; } .dw .del { border:0; background:none; font-size:18px; color:#94a3b8; padding:8px; }
-  .dw.cur { outline:2px solid var(--blue); }
-  .sec2 { font-size:12px; font-weight:700; color:var(--muted); margin:18px 4px 8px; }
-  .foot { text-align:center; color:#94a3b8; font-size:11.5px; margin-top:22px; }
+    padding:0 16px calc(110px + env(safe-area-inset-bottom)); }
+  body.at-home #home { display:block; animation:fade .2s ease; }
+  body.at-home > :not(#home):not(#upd):not(#toast):not(#busy):not(script) { visibility:hidden; }
+  .appbar { position:sticky; top:0; z-index:3; display:flex; align-items:center; gap:12px; margin:0 -16px 6px;
+    padding:max(14px, env(safe-area-inset-top)) 16px 12px; background:var(--glass); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
+  .appbar img { width:44px; height:44px; border-radius:13px; box-shadow:0 6px 16px rgba(37,99,235,.3); }
+  .appbar .ttl { flex:1; min-width:0; } .appbar h1 { margin:0; font-size:21px; letter-spacing:-.01em; } .appbar p { margin:1px 0 0; color:var(--muted); font-size:12.5px; }
+  .hth { width:44px; height:44px; border-radius:14px; border:1px solid var(--line); background:var(--card); display:grid; place-items:center; color:var(--ink2); }
+  .hcard { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:14px 16px; box-shadow:var(--shadow); margin-top:12px; }
+  .hcard h2 { font-size:15px; margin:0 0 4px; } .hcard p { font-size:13px; color:var(--muted); margin:4px 0 0; line-height:1.65; }
+  .hwarn { background:var(--amber-soft); border-color:transparent; box-shadow:none; } .hwarn h2 { color:var(--amber-ink); }
+  .hbtn { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; border:0; border-radius:14px; padding:13px;
+    font-size:15px; font-weight:700; background:var(--blue); color:#fff; margin-top:12px; text-decoration:none; }
+  .hbtn.green { background:var(--green); }
+  /* the drawing you were on */
+  .resume { margin-top:14px; border-radius:22px; padding:18px; color:#fff; position:relative; overflow:hidden;
+    background:linear-gradient(135deg, #1e40af 0%, #2563eb 55%, #3b82f6 100%); box-shadow:0 12px 30px rgba(37,99,235,.35); }
+  .resume::after { content:""; position:absolute; width:220px; height:220px; border-radius:50%; left:-70px; top:-90px; background:rgba(255,255,255,.08); }
+  .resume small.k { font-size:12px; font-weight:700; opacity:.8; }
+  .resume h3 { margin:4px 0 2px; font-size:18px; direction:ltr; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .resume .meta { font-size:12.5px; opacity:.8; }
+  .stats { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-top:14px; position:relative; z-index:1; }
+  .stat { background:rgba(255,255,255,.14); border-radius:14px; padding:10px; }
+  .stat b { display:block; font-size:20px; } .stat span { font-size:11.5px; opacity:.85; }
+  .stat .m { height:4px; border-radius:2px; background:rgba(255,255,255,.25); margin-top:6px; overflow:hidden; direction:ltr; }
+  .stat .m i { display:block; height:100%; background:#fff; border-radius:2px; }
+  .resume .go { position:relative; z-index:1; display:flex; align-items:center; justify-content:center; gap:8px; width:100%; margin-top:14px; border:0;
+    border-radius:14px; padding:13px; background:#fff; color:#1d4ed8; font-size:15px; font-weight:800; }
+  .sec2 { display:flex; justify-content:space-between; align-items:center; font-size:13px; font-weight:800; color:var(--ink2); margin:22px 4px 10px; }
+  .sec2 span:last-child { font-weight:600; color:var(--muted); font-size:12px; }
+  /* drawing cards */
+  .dw { display:flex; align-items:stretch; background:var(--card); border:1px solid var(--line); border-radius:18px; margin-bottom:10px; box-shadow:var(--shadow); overflow:hidden; }
+  .dw.cur { border-color:var(--blue); box-shadow:0 0 0 3px var(--blue-soft), var(--shadow); }
+  .dw-main { flex:1; min-width:0; display:flex; gap:12px; align-items:center; border:0; background:none; padding:14px; text-align:right; }
+  .dw .ic { width:46px; height:46px; border-radius:14px; background:var(--blue-soft); color:var(--blue); display:grid; place-items:center; flex:none; font-weight:800; font-size:15px; }
+  .dw .tx { flex:1; min-width:0; }
+  .dw b { display:block; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:ltr; text-align:right; }
+  .dw small { display:block; color:var(--muted); font-size:12px; margin-top:2px; }
+  .dw .bars { display:flex; gap:6px; margin-top:8px; direction:rtl; }
+  .dw .bars span { flex:1; } .dw .bars em { display:block; font-style:normal; font-size:10.5px; color:var(--muted); font-weight:600; margin-bottom:3px; }
+  .dw .bars i { display:block; height:5px; border-radius:3px; background:var(--soft); overflow:hidden; direction:ltr; }
+  .dw .bars i::before { content:""; display:block; height:100%; width:var(--w); background:var(--c); border-radius:3px; }
+  .dw-del { border:0; border-right:1px solid var(--line); background:none; width:50px; color:var(--faint); display:grid; place-items:center; }
+  .dw-del:active { color:var(--red); }
+  .empty2 { text-align:center; padding:26px 12px 6px; }
+  .empty2 .art { width:96px; height:96px; margin:0 auto 12px; border-radius:28px; background:var(--blue-soft); color:var(--blue); display:grid; place-items:center; }
+  .empty2 h2 { margin:0; font-size:18px; } .empty2 p { color:var(--muted); font-size:13.5px; line-height:1.7; margin:6px 0 0; }
+  .steps { counter-reset:s; list-style:none; padding:0; margin:12px 0 0; text-align:right; }
+  .steps li { counter-increment:s; position:relative; padding:8px 40px 8px 0; font-size:13.5px; line-height:1.6; color:var(--ink2); }
+  .steps li::before { content:counter(s); position:absolute; right:0; top:7px; width:28px; height:28px; border-radius:50%; background:var(--blue-soft);
+    color:var(--blue-ink); font-weight:800; display:grid; place-items:center; font-size:13px; }
+  details.help summary { font-weight:700; font-size:14px; cursor:pointer; list-style:none; display:flex; justify-content:space-between; }
+  details.help summary::after { content:"⌄"; color:var(--muted); } details.help[open] summary::after { content:"⌃"; }
+  .addfab { position:fixed; z-index:4; left:16px; right:16px; bottom:max(16px, env(safe-area-inset-bottom)); display:flex; align-items:center; justify-content:center;
+    gap:10px; border-radius:18px; padding:16px; background:var(--blue); color:#fff; font-size:16px; font-weight:800; cursor:pointer;
+    box-shadow:0 12px 28px rgba(37,99,235,.4); }
+  .addfab:active { transform:scale(.98); }
+  .foot { text-align:center; color:var(--faint); font-size:11.5px; margin-top:22px; }
   #upd { position:fixed; z-index:99; left:10px; right:10px; top:max(10px, env(safe-area-inset-top)); display:none; align-items:center; gap:10px;
-    background:#0f172a; color:#fff; border-radius:14px; padding:10px 12px; direction:rtl; box-shadow:0 8px 24px rgba(15,23,42,.35); font-size:14px; }
-  #upd.show { display:flex; } #upd span { flex:1; } #upd button { border:0; border-radius:10px; padding:8px 12px; font-weight:700; background:#22c55e; color:#fff; font-family:inherit; }
+    background:#0f172a; color:#fff; border-radius:16px; padding:10px 12px; direction:rtl; box-shadow:0 8px 24px rgba(15,23,42,.35); font-size:14px; }
+  #upd.show { display:flex; } #upd span { flex:1; } #upd button { border:0; border-radius:10px; padding:8px 12px; font-weight:700; background:#22c55e; color:#fff; }
   #upd button.x { background:transparent; color:#94a3b8; padding:8px; }
-  #busy { position:fixed; inset:0; z-index:98; background:rgba(241,245,249,.85); display:none; place-items:center; font-weight:700; direction:rtl; }
+  #busy { position:fixed; inset:0; z-index:98; background:var(--glass); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); display:none;
+    place-items:center; font-weight:700; direction:rtl; color:var(--ink); }
   #busy.show { display:grid; }
+  .spin { width:34px; height:34px; border-radius:50%; border:3px solid var(--blue-soft); border-top-color:var(--blue); animation:sp .8s linear infinite; margin:0 auto 12px; }
+  @keyframes sp { to { transform:rotate(360deg); } }
 """
 
-HOME_HTML = """
+ICON = lambda d: f'<svg class="i" viewBox="0 0 24 24">{d}</svg>'
+
+HOME_HTML = f"""
 <div id="home">
-  <div class="hd"><img src="icon-192.png" alt=""><div><h1>FTTH Field</h1><p>الخريطة والتركيب والكور، من غير نت</p></div></div>
-  <div class="hcard warn" id="h-chrome" hidden>
+  <header class="appbar"><img src="icon-192.png" alt=""><div class="ttl"><h1>FTTH Field</h1><p>رسوماتك وشغل الموقع، من غير نت</p></div>
+    <button class="hth" id="h-theme" title="ليلي / نهاري">{ICON('<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>')}</button></header>
+  <div class="hcard hwarn" id="h-chrome" hidden>
     <h2>افتح التطبيق من Chrome</h2>
     <p>المتصفح ده مش هيثبّت التطبيق صح ومش هيشغّل الـ GPS كويس.</p>
     <a class="hbtn" id="h-chrome-go" href="#">افتح في Chrome</a>
   </div>
   <div class="hcard" id="h-install" hidden>
-    <h2>ثبّت التطبيق على الموبايل</h2>
+    <h2>📲 ثبّت التطبيق على الموبايل</h2>
     <p id="h-install-tx">بيبقى أيقونة على الشاشة الرئيسية، ويفتح على طول من غير نت ومن غير شريط المتصفح.</p>
-    <button class="hbtn green" id="h-install-go" hidden>📲 ثبّت التطبيق</button>
+    <button class="hbtn green" id="h-install-go" hidden>ثبّت التطبيق</button>
   </div>
-  <div class="sec2" id="h-list-title">الرسومات على الموبايل</div>
+  <section id="h-resume"></section>
+  <div class="sec2" id="h-list-head"><span>كل الرسومات</span><span id="h-count"></span></div>
   <div id="h-list"></div>
-  <label class="hbtn" style="cursor:pointer">📂 افتح ملف رسمة<input type="file" id="h-file" accept=".html,.htm,.json,text/html,application/json" hidden></label>
-  <p style="font-size:12.5px;color:#64748b;line-height:1.7;margin:10px 4px">
-    الملف هو اللي بتنزّله من الموقع: <b>Download ← Offline copy</b>. ابعته لنفسك على واتساب، وبعدين افتحه من هنا،
-    أو من واتساب اعمل <b>مشاركة ← FTTH Field</b>.<br>
-    لو نزّلت ملف أحدث لنفس الرسمة، افتحه عادي: هيتحدّث، واللي سجلته في الموقع مش هيضيع.
-  </p>
+  <div class="empty2" id="h-empty" hidden>
+    <div class="art">{ICON('<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>').replace('class="i"', 'class="i" style="width:44px;height:44px"')}</div>
+    <h2>ضيف أول رسمة</h2>
+    <p>بعد ما تضيفها هتشتغل عليها في الموقع من غير نت.</p>
+  </div>
+  <details class="hcard help" id="h-help">
+    <summary>إزاي أجيب ملف الرسمة؟</summary>
+    <ol class="steps">
+      <li>من الموقع على الكمبيوتر: افتح الرسمة وبعدين <b>Download ← Offline copy</b>.</li>
+      <li>ابعت الملف لنفسك على واتساب.</li>
+      <li>هنا دوس <b>إضافة رسمة</b> واختار الملف، أو من واتساب: <b>مشاركة ← FTTH Field</b>.</li>
+      <li>ملف أحدث لنفس الرسمة؟ ضيفه عادي: هيتحدّث، واللي سجلته مش هيضيع.</li>
+    </ol>
+  </details>
   <div class="foot" id="h-foot"></div>
+  <label class="addfab">{ICON('<path d="M12 5v14M5 12h14"/>')} إضافة رسمة<input type="file" id="h-file" hidden></label>
 </div>
 <div id="upd"><span>في نسخة جديدة من التطبيق</span><button id="upd-go">حدّث دلوقتي</button><button class="x" id="upd-x">✕</button></div>
-<div id="busy">بفتح الرسمة…</div>
+<div id="busy"><div><div class="spin"></div>بفتح الرسمة…</div></div>
 """
 
 BOOT_JS = r"""
@@ -137,6 +192,7 @@ async function importText(text, name) {
   }
   const now = new Date().toISOString();
   await put({ id, title: d.title || id, key: d.key, data: JSON.stringify(d), buildings: d.buildings.length, devices: d.devices.length,
+    boxes: d.devices.filter((x) => x[1] !== "X").length,
     added: (old && old.added) || now, updated: now, opened: now });
   say(old ? "الرسمة اتحدّثت ✓" : "الرسمة اتضافت ✓");
   return openDrawing(id);
@@ -144,20 +200,43 @@ async function importText(text, name) {
 
 // ---------- home ----------
 const fmt = (iso) => { try { return new Date(iso).toLocaleString("ar-EG", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
+function statsOf(r) {
+  let st = {}; try { st = JSON.parse(localStorage.getItem("ftth-offline:" + r.key) || "{}"); } catch (e) {}
+  const i = Object.values(st.i || {}), b = Object.values(st.b || {});
+  const boxes = r.boxes || r.devices, pc = (a, n) => (n ? Math.min(100, Math.round((100 * a) / n)) : 0);
+  return {
+    box: pc(i.filter((e) => e.s === "installed").length, boxes), cable: pc(i.filter((e) => e.c === "installed").length, boxes),
+    cores: pc(b.filter((e) => e.s === "done" || e.s === "duct").length, r.buildings), problems: i.filter((e) => e.s === "problem" || e.c === "problem").length,
+  };
+}
+const short = (t) => String(t || "").replace(/\.dxf$/i, "");
+const initials = (t) => { const w = (short(t).match(/[A-Za-z][A-Za-z0-9]*/g) || []).filter((x) => !/^(lld|hld|alex|dxf|offline)$/i.test(x));
+  return (w.length ? w : ["F"]).slice(0, 2).map((x) => x[0].toUpperCase()).join(""); };
+const safe = (t) => String(t || "").replace(/[<&"]/g, "");
 async function renderHome() {
   document.body.classList.add("at-home");
   const list = (await all()).sort((a, b) => (b.opened || "").localeCompare(a.opened || ""));
-  const cur = localStorage.getItem(CUR);
-  $("h-list-title").hidden = !list.length;
-  $("h-list").innerHTML = list.map((r) => {
-    let done = 0; try { const s = JSON.parse(localStorage.getItem("ftth-offline:" + r.key) || "{}"); done = Object.values(s.i || {}).filter((e) => e.s === "installed").length; } catch (e) {}
-    return `<button class="dw${r.id === cur ? " cur" : ""}" data-id="${encodeURIComponent(r.id)}"><span class="ic">🗺</span><span class="tx"><b>${r.title.replace(/[<&]/g, "")}</b>
-      <small>${r.buildings.toLocaleString()} عمارة · ${r.devices.toLocaleString()} بوكس · اتركب ${done} · ${fmt(r.updated)}</small></span><span class="del" data-del="${encodeURIComponent(r.id)}">🗑</span></button>`; }).join("");
-  $("h-list").querySelectorAll("[data-id]").forEach((el) => el.onclick = (e) => {
-    const d = e.target.closest("[data-del]");
-    if (d) { e.stopPropagation(); const id = decodeURIComponent(d.dataset.del);
-      if (confirm("أمسح الرسمة دي من الموبايل؟ اللي سجلته عليها هيفضل محفوظ لو فتحت نفس الملف تاني.")) del(id).then(renderHome); return; }
-    openDrawing(decodeURIComponent(el.dataset.id));
+  const cur = list.find((r) => r.id === localStorage.getItem(CUR)) || list[0];
+  $("h-empty").hidden = !!list.length; $("h-list-head").hidden = !list.length;
+  $("h-help").open = !list.length;
+  $("h-count").textContent = list.length ? `${list.length} رسمة` : "";
+  if (cur) {
+    const t = statsOf(cur), stat = (v, l) => `<div class="stat"><b>${v}%</b><span>${l}</span><div class="m"><i style="width:${v}%"></i></div></div>`;
+    $("h-resume").innerHTML = `<div class="resume"><small class="k">آخر رسمة اشتغلت عليها</small><h3>${safe(short(cur.title))}</h3>
+      <div class="meta">${cur.buildings.toLocaleString()} عمارة · ${(cur.boxes || cur.devices).toLocaleString()} بوكس${t.problems ? ` · ⚠ ${t.problems} مشكلة` : ""}</div>
+      <div class="stats">${stat(t.box, "بوكسات")}${stat(t.cable, "كابلات")}${stat(t.cores, "كور")}</div>
+      <button class="go" data-open="${encodeURIComponent(cur.id)}">كمّل الشغل ←</button></div>`;
+  } else $("h-resume").innerHTML = "";
+  const bar = (l, v, c) => `<span><em>${l} ${v}%</em><i style="--w:${v}%;--c:${c}"></i></span>`;
+  $("h-list").innerHTML = list.map((r) => { const t = statsOf(r);
+    return `<div class="dw${cur && r.id === cur.id ? " cur" : ""}"><button class="dw-main" data-open="${encodeURIComponent(r.id)}"><span class="ic">${initials(r.title)}</span>
+      <span class="tx"><b>${safe(short(r.title))}</b><small>${r.buildings.toLocaleString()} عمارة · اتحدّثت ${fmt(r.updated)}</small>
+      <span class="bars">${bar("بوكس", t.box, "var(--green)")}${bar("كابل", t.cable, "var(--blue)")}${bar("كور", t.cores, "var(--amber)")}</span></span></button>
+      <button class="dw-del" data-del="${encodeURIComponent(r.id)}" title="مسح"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div>`; }).join("");
+  document.querySelectorAll("#home [data-open]").forEach((el) => el.onclick = () => openDrawing(decodeURIComponent(el.dataset.open)));
+  document.querySelectorAll("#home [data-del]").forEach((el) => el.onclick = () => {
+    const id = decodeURIComponent(el.dataset.del);
+    if (confirm(`أمسح "${short(id)}" من الموبايل؟\nاللي سجلته عليها هيفضل محفوظ، ولو ضفت نفس الملف تاني هيرجع.`)) del(id).then(() => { if (localStorage.getItem(CUR) === id) localStorage.removeItem(CUR); renderHome(); });
   });
   $("h-foot").textContent = `نسخة ${VERSION}` + (persisted ? " · التخزين ثابت ✓" : "");
 }
@@ -182,7 +261,7 @@ async function openDrawing(id) {
 window.FTTH_APP = { version: VERSION, home: () => { sessionStorage.setItem("ftth-field:home", "1"); location.reload(); } };
 
 $("h-file").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; $("busy").classList.add("show");
-  try { await importText(await f.text(), f.name.replace(/(_offline)?\.html?$/i, ".dxf")); } finally { $("busy").classList.remove("show"); } };
+  try { await importText(await f.text(), f.name.replace(/(_offline)?\.html?$/i, ".dxf")); } catch (err) { say("مش قادر أقرا الملف ده", 5000); } finally { $("busy").classList.remove("show"); } };
 
 // ---------- Chrome, install, storage ----------
 const ua = navigator.userAgent, android = /Android/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua);
@@ -215,6 +294,7 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloading && $("upd").classList.contains("show")) { reloading = true; location.reload(); } });
 }
 $("upd-x").onclick = () => $("upd").classList.remove("show");
+$("h-theme").onclick = () => { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = t; try { localStorage.setItem("ftth-theme", t); } catch (e) {} };
 
 // ---------- start ----------
 (async () => {
