@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
+  AppWindow,
   Check,
   ChevronDown,
   ClipboardList,
@@ -17,6 +18,7 @@ import {
   Package,
   Smartphone,
   Gauge,
+  ClipboardCheck,
 } from "lucide-react";
 import ThemeToggle from "@/components/theme/ThemeToggle";
 import type { ExcelKind } from "@/lib/api";
@@ -39,6 +41,8 @@ const DOWNLOADS: { kind: ExcelKind; label: string; hint: string; icon: typeof Fi
   { kind: "field", label: "Field Excel", hint: "Every box, building and floor", icon: FileSpreadsheet },
   { kind: "dxf", label: "Simple drawing (DXF)", hint: "Coloured X-Box areas + building ids", icon: Layers },
   { kind: "bom", label: "Materials (BOM)", hint: "Boxes by type + cable metres per X-Box", icon: Package },
+  { kind: "progress", label: "Site progress", hint: "Cores + every box & cable installed, per X-Box and building", icon: ClipboardCheck },
+  { kind: "tracker", label: "Materials tracker", hint: "Per X-Box: required vs installed, % done, missing", icon: ClipboardCheck },
   { kind: "pretest", label: "Pretest Excel", hint: "Every X-Box fiber: hub, links, reading, pass / fail", icon: Gauge },
   { kind: "offline", label: "Offline copy (HTML)", hint: "One file for the phone, works with no internet", icon: Smartphone },
 ];
@@ -182,6 +186,21 @@ export default function Topbar({
                 </span>
               </button>
             ))}
+            <a
+              href="/field/index.html"
+              target="_blank"
+              rel="noopener"
+              onClick={close}
+              className="mt-1 flex w-full items-start gap-3 rounded-lg border-t border-slate-100 px-3 py-2.5 pt-3 text-left transition hover:bg-slate-50"
+            >
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                <AppWindow className="h-4 w-4" />
+              </span>
+              <span>
+                <span className="block text-sm font-medium text-slate-900">Field app (install on phone)</span>
+                <span className="block text-xs text-slate-500">Open this link in Chrome on the phone, install it, then open the offline copy in it</span>
+              </span>
+            </a>
           </div>
         )}
       </div>

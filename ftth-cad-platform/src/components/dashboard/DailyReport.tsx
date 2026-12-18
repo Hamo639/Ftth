@@ -1,5 +1,6 @@
 "use client";
 
+import type { Install } from "@/lib/installs";
 import { useMemo, useState } from "react";
 import { Check, Copy, MessageCircle } from "lucide-react";
 import type { Report } from "@/lib/api";
@@ -11,6 +12,7 @@ interface DailyReportProps {
   report: Report;
   entries: Record<string, CoreEntry>;
   faults?: Fault[];
+  installs?: Record<string, Install>;
 }
 
 interface Tally {
@@ -50,7 +52,7 @@ function Card({ label, value, color }: { label: string; value: number; color: st
   );
 }
 
-export default function DailyReport({ report, entries, faults = [] }: DailyReportProps) {
+export default function DailyReport({ report, entries, faults = [], installs = {} }: DailyReportProps) {
   const [day, setDay] = useState(() => localDay(new Date().toISOString()));
   const [copied, setCopied] = useState(false);
 
@@ -88,6 +90,27 @@ export default function DailyReport({ report, entries, faults = [] }: DailyRepor
     [faults, day],
   );
 
+  // boxes and cables recorded on this day (last change of each box)
+  const installDay = useMemo(() => {
+    const byKey = new Map(report.map.devices.map((d) => [`${d.xbox}/${d.name}`, d]));
+    let boxes = 0, cables = 0, metres = 0;
+    const problems: string[] = [];
+    const perX = new Map<string, { boxes: number; cables: number }>();
+    for (const [key, i] of Object.entries(installs)) {
+      if (!i.updatedAt || localDay(i.updatedAt) !== day) continue;
+      const d = byKey.get(key);
+      const x = key.split("/")[0];
+      const r = perX.get(x) ?? perX.set(x, { boxes: 0, cables: 0 }).get(x)!;
+      if (i.status === "installed") { boxes++; r.boxes++; }
+      if (i.cableStatus === "installed") {
+        cables++; r.cables++;
+        metres += i.cableActual ?? (d ? Number.parseFloat(d.cable_length) || 0 : 0);
+      }
+      if (i.status === "problem" || i.cableStatus === "problem") problems.push(`${key}${i.note ? ` — ${i.note}` : ""}`);
+    }
+    return { boxes, cables, metres, problems, perX: [...perX.entries()].sort((a, b) => xboxNumber(a[0]) - xboxNumber(b[0])) };
+  }, [installs, day, report.map.devices]);
+
   const message = useMemo(() => {
     const t = data.total;
     const lines = [
@@ -115,13 +138,19 @@ export default function DailyReport({ report, entries, faults = [] }: DailyRepor
         lines.push(`• ${p.id} (${p.x})${why ? `: ${why}` : ""}`);
       }
     }
+    const id = installDay;
+    if (id.boxes || id.cables || id.problems.length) {
+      lines.push("", `📦 التركيب: ${id.boxes} بوكس · ${id.cables} كابل · ${Math.round(id.metres)} م كابل`);
+      for (const [x, r] of id.perX) if (r.boxes || r.cables) lines.push(`• ${x}: ${r.boxes} بوكس · ${r.cables} كابل`);
+      for (const p of id.problems) lines.push(`⛔ ${p}`);
+    }
     const fd = faultDay;
     if (fd.reported.length || fd.fixed.length || fd.open.length) {
       lines.push("", `🚨 الأعطال: ${fd.reported.length} جديد · ${fd.fixed.length} اتصلح · ${fd.open.length} لسه مفتوح`);
       for (const f of fd.open) lines.push(`• ${f.boxKey}${f.kind ? `: ${f.kind}` : ""}${f.description ? ` — ${f.description}` : ""}`);
     }
     return lines.join("\n");
-  }, [data, day, report.source, faultDay]);
+  }, [data, day, report.source, faultDay, installDay]);
 
   async function copy() {
     try {
@@ -135,7 +164,8 @@ export default function DailyReport({ report, entries, faults = [] }: DailyRepor
 
   const t = data.total;
   const nothing =
-    t.done + t.duct + t.none + t.progress + t.problems === 0 && !faultDay.reported.length && !faultDay.fixed.length;
+    t.done + t.duct + t.none + t.progress + t.problems === 0 && !faultDay.reported.length && !faultDay.fixed.length &&
+    !installDay.boxes && !installDay.cables && !installDay.problems.length;
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
@@ -158,6 +188,10 @@ export default function DailyReport({ report, entries, faults = [] }: DailyRepor
         <Card label="منها بمواسير" value={t.duct} color={STATUS.duct.color} />
         <Card label="كور اتفتحت" value={t.cores} color="var(--color-slate-900)" />
         <Card label="مشاكل" value={t.problems} color={STATUS.blocked.color} />
+        <Card label="بوكسات اتركبت" value={installDay.boxes} color="#16a34a" />
+        <Card label="كابلات اتركبت" value={installDay.cables} color="#2563eb" />
+        <Card label="متر كابل" value={Math.round(installDay.metres)} color="#0f766e" />
+        <Card label="مشاكل تركيب" value={installDay.problems.length} color="#dc2626" />
       </section>
 
       {nothing ? (

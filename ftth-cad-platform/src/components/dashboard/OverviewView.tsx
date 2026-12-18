@@ -1,6 +1,8 @@
 import { AlertTriangle, ArrowUpRight, Boxes, Building2, Cable, ClipboardCheck, Network, Users } from "lucide-react";
 import type { Report } from "@/lib/api";
 import { type CoreEntry, isOpened, needsCheck, STATUSES, statusOf } from "@/lib/cores";
+import InstallPanel from "./InstallPanel";
+import type { Install } from "@/lib/installs";
 import ProgressPanel, { forecast } from "./ProgressPanel";
 import { xboxNumber, zoneColor } from "@/lib/geo";
 
@@ -63,10 +65,14 @@ interface Row {
 export default function OverviewView({
   report,
   cores,
+  installs,
   onOpenMap,
+  onOpenInstall,
 }: {
   report: Report;
   cores: Record<string, CoreEntry>;
+  installs: Record<string, Install>;
+  onOpenInstall: (x: string) => void;
   onOpenMap: (x: string | null) => void;
 }) {
   const { map } = report;
@@ -215,6 +221,8 @@ export default function OverviewView({
       </section>
 
       <ProgressPanel report={report} entries={cores} />
+
+      <InstallPanel report={report} installs={installs} onOpen={onOpenInstall} />
 
       <section className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
         <Stat label="X-Boxes" value={xboxes.length} icon={Network} tone="blue" />

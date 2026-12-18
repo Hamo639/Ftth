@@ -1,7 +1,8 @@
 """One self-contained HTML file per drawing, for a phone with no internet and no server.
 
 Map (X-Box or status colours), search, building and box details, status / cores / notes,
-box faults that blink, GPS distance and direction, CSV export, X-Box pretest with an Excel file. What is typed is kept in the
+box faults that blink, GPS distance and direction, CSV export, X-Box pretest with an Excel file,
+box & cable installation (colours the boxes) with a site-progress Excel file. What is typed is kept in the
 phone browser (localStorage) under the drawing's own key, so two drawings never mix.
 """
 
@@ -58,11 +59,13 @@ def offline_data(drawing, title: str) -> dict:
         "buildings": [[b["handle"], b["rmsid"], b["xbox"], *p(b["x"], b["y"]), b["floors"], b["pon_users"],
                        b["name"] or b["address"]] for b in m["buildings"]],
         "devices": [[d["handle"], BLOCK_CODE.get(d["block"], "?"), d["name"], d["xbox"], *p(d["x"], d["y"]),
-                     d["floor"], d["ports"], d["building"] or "", d["cable_length"]] for d in m["devices"]],
+                     d["floor"], d["ports"], d["building"] or "", d["cable_length"], d.get("kind", "")]
+                    for d in m["devices"]],
     }
 
 
-def build_offline_html(path: str, title: str = "", cores: dict | None = None, pretest: dict | None = None) -> str:
+def build_offline_html(path: str, title: str = "", cores: dict | None = None, pretest: dict | None = None,
+                       installs: dict | None = None, app_url: str = "") -> str:
     drawing = load_fixed(path)
     title = title or Path(path).name
     data = offline_data(drawing, title)
@@ -71,6 +74,9 @@ def build_offline_html(path: str, title: str = "", cores: dict | None = None, pr
     data["pretest"] = {p["xbox"]: p["hubs"] for p in xbox_plans(drawing)}       # hubs drawn per X-Box
     data["pretest_seed"] = {x: {str(f): p for f, p in summarize({"required": []}, r)["readings"].items()}
                             for x, r in (pretest or {}).items() if isinstance(r, dict)}
+    data["install_seed"] = {k: v for k, v in (installs or {}).items() if isinstance(v, dict)}  # boxes & cables
+    if app_url.startswith("https://"):
+        data["app_url"] = app_url  # the installable phone app on the website
     payload = json.dumps(data, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     template = (Path(__file__).parent / "offline_template.html").read_text(encoding="utf-8")
     return template.replace("__TITLE__", title.replace("<", "")).replace("__DATA__", payload)

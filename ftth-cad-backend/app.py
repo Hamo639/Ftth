@@ -1,6 +1,7 @@
 import json
 import os
 import tempfile
+import zlib
 from pathlib import Path
 from urllib.parse import quote
 
@@ -12,18 +13,29 @@ from fastapi.responses import Response
 from engine.bom import build_bom_excel
 from engine.offline_html import build_offline_html
 from engine.pretest import build_pretest_excel
+from engine.materials_tracker import build_tracker_excel
+from engine.progress_workbook import build_progress_excel
 from engine.cores_workbook import build_cores_excel
 from engine.excel_export import build_excel
 from engine.report import build_report
 from engine.simple_dxf import build_simple_dxf
 
-MAX_BYTES = 50 * 1024 * 1024  # 50 MB
+MAX_BYTES = 300 * 1024 * 1024  # 300 MB of DXF (the site sends it gzipped, ~10x smaller)
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+# Which websites may call this engine. Local dev by default; add the Vercel address with
+#   ALLOWED_ORIGINS=https://your-app.vercel.app   (comma-separated for more than one)
+# Preview deployments (https://<anything>.vercel.app) are allowed with ALLOW_VERCEL_PREVIEWS=1.
+ALLOWED_ORIGINS = ["http://localhost:3000"] + [
+    o.strip().rstrip("/") for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()
+]
+VERCEL_PREVIEWS = r"https://[a-z0-9-]+\.vercel\.app" if os.environ.get("ALLOW_VERCEL_PREVIEWS") == "1" else None
 
 app = FastAPI(title="FTTH CAD Engine")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_origin_regex=VERCEL_PREVIEWS,
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
     expose_headers=["Content-Disposition"],
@@ -33,12 +45,26 @@ app.add_middleware(
 def read_upload(file: UploadFile) -> bytes:
     if not file.filename or not file.filename.lower().endswith(".dxf"):
         raise HTTPException(status_code=400, detail="Only .dxf files are accepted")
-    content = file.file.read()
+    content = file.file.read(MAX_BYTES + 1)
     if not content:
         raise HTTPException(status_code=400, detail="File is empty")
+    if content[:2] == b"\x1f\x8b":  # gzipped by the website before upload
+        content = _gunzip(content)
     if len(content) > MAX_BYTES:
-        raise HTTPException(status_code=413, detail="File is too large")
+        raise HTTPException(status_code=413, detail="File is too large (over 300 MB)")
     return content
+
+
+def _gunzip(data: bytes) -> bytes:
+    """Unzip with a size cap, so a tiny bomb cannot fill the memory."""
+    try:
+        z = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        out = z.decompress(data, MAX_BYTES + 1)
+    except zlib.error:
+        raise HTTPException(status_code=400, detail="The compressed file is damaged")
+    if len(out) > MAX_BYTES or z.unconsumed_tail:
+        raise HTTPException(status_code=413, detail="File is too large (over 300 MB)")
+    return out
 
 
 def run_on_dxf(content: bytes, func):
@@ -137,6 +163,42 @@ def export_bom(file: UploadFile = File(...)):
     )
 
 
+def _parse_installs(installs: str | None) -> dict:
+    try:
+        value = json.loads(installs) if installs else {}
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=400, detail="installs must be JSON")
+    if not isinstance(value, dict):
+        raise HTTPException(status_code=400, detail="installs must be an object keyed by box (X34/H2L1B3)")
+    return value
+
+
+@app.post("/export-progress")
+def export_progress(file: UploadFile = File(...), cores: str = Form("{}"), installs: str = Form("{}")):
+    """Site progress: cores + boxes & cables installed, per X-Box, per building and per box."""
+    typed, done = _parse_cores(cores) or {}, _parse_installs(installs)
+    data = run_on_dxf(read_upload(file), lambda path: build_progress_excel(
+        path, typed, done, title=Path(file.filename).stem))
+    name = f"{Path(file.filename).stem}_site_progress.xlsx"
+    return Response(
+        content=data,
+        media_type=XLSX_MIME,
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"},
+    )
+
+
+@app.post("/export-tracker")
+def export_tracker(file: UploadFile = File(...)):
+    """Materials tracker: one sheet per X-Box, required vs installed, % done, what is missing."""
+    data = run_on_dxf(read_upload(file), lambda path: build_tracker_excel(path, title=Path(file.filename).stem))
+    name = f"{Path(file.filename).stem}_materials_tracker.xlsx"
+    return Response(
+        content=data,
+        media_type=XLSX_MIME,
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"},
+    )
+
+
 def _parse_pretest(pretest: str | None) -> dict:
     try:
         value = json.loads(pretest) if pretest else {}
@@ -161,12 +223,14 @@ def export_pretest(file: UploadFile = File(...), pretest: str = Form("{}")):
 
 
 @app.post("/export-offline")
-def export_offline(file: UploadFile = File(...), cores: str = Form("{}"), pretest: str = Form("{}")):
+def export_offline(file: UploadFile = File(...), cores: str = Form("{}"), pretest: str = Form("{}"),
+                   installs: str = Form("{}"), app_url: str = Form("")):
     """One HTML file with the map and field tools, for a phone with no internet."""
     typed = _parse_cores(cores)
     readings = _parse_pretest(pretest)
+    done = _parse_installs(installs)
     html = run_on_dxf(read_upload(file), lambda path: build_offline_html(
-        path, title=file.filename, cores=typed, pretest=readings))
+        path, title=file.filename, cores=typed, pretest=readings, installs=done, app_url=app_url[:300]))
     name = f"{Path(file.filename).stem}_offline.html"
     return Response(
         content=html.encode("utf-8"),

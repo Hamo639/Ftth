@@ -17,6 +17,7 @@ import numpy as np
 from matplotlib.path import Path
 
 from .cables import other_symbol, read_cables
+from .diagram import read_diagram
 from .models import Boundary, Building, Device, Drawing
 
 UNICODE_ESC = re.compile(r"\\U\+([0-9A-Fa-f]{4})")
@@ -383,5 +384,8 @@ def load_generic(doc) -> Drawing:
         cable_layers=cable_layers,
         profile="generic",
         meta={"copies_dropped": dropped, "only_in_copies": only_in_copies, "other_symbols": others,
+              "diagram": read_diagram(msp, decode),
+              "fat_boundaries": [pts for _, _, pts in _polygons(msp, lambda l: l.strip() == "fat boundary")
+                                 if _inside(region, *np.asarray(pts).mean(axis=0))],
               **building_meta},
     )

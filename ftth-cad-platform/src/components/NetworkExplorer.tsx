@@ -19,7 +19,9 @@ import {
 import BuildingPhotos from "@/components/dashboard/BuildingPhotos";
 import CoresEditor from "@/components/dashboard/CoresEditor";
 import { FaultCard, FaultForm } from "@/components/dashboard/FaultsView";
+import BoxInstall, { InstallDot } from "@/components/dashboard/BoxInstall";
 import HistoryList from "@/components/dashboard/HistoryList";
+import { designLength, installColor, installKey, type InstallsApi, isInstallable } from "@/lib/installs";
 import { boxKey, type FaultsApi } from "@/lib/faults";
 import type { MapBuilding, MapDevice, Report } from "@/lib/api";
 import { type CoreEntry, needsCheck, type Patch, STATUS, STATUSES, statusOf } from "@/lib/cores";
@@ -48,6 +50,7 @@ interface NetworkExplorerProps {
     drawingId?: string | null;
   };
   faults: FaultsApi;
+  installs: InstallsApi;
 }
 
 function Row({ label, value }: { label: string; value: string | number }) {
@@ -67,6 +70,7 @@ export default function NetworkExplorer({
   focusHandle = null,
   cores,
   faults,
+  installs,
 }: NetworkExplorerProps) {
   const { map } = report;
   const project = useMemo(() => makeProjector(map.bounds), [map.bounds]);
@@ -191,6 +195,16 @@ export default function NetworkExplorer({
     () => new Set(faults.open.map((f) => keyToHandle.get(f.boxKey)).filter((h): h is string => Boolean(h))),
     [faults.open, keyToHandle],
   );
+  // box colour on the status map: green = box and cable in, amber = one of them, red = a problem
+  const boxFill = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const d of map.devices) {
+      if (!isInstallable(d)) continue;
+      const c = installColor(installs.installs[installKey(d)]);
+      if (c) out[d.handle] = c;
+    }
+    return out;
+  }, [map.devices, installs.installs]);
 
   // on a phone the details panel sits under the map: bring it into view when something is picked
   useEffect(() => {
@@ -367,6 +381,7 @@ export default function NetworkExplorer({
               statusFill={statusFill}
               checkHandles={checkHandles}
               faultHandles={faultHandles}
+              boxFill={boxFill}
               me={me && offMap < 1500 ? me : null}
             />
 
@@ -435,6 +450,20 @@ export default function NetworkExplorer({
                     <span className="font-semibold tabular-nums text-slate-900">{statusCounts.check}</span>
                   </span>
                 </div>
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 border-t border-slate-100 pt-1" dir="rtl">
+                  <span className="text-slate-500">البوكسات:</span>
+                  {[
+                    ["#16a34a", "بوكس + كابل", installs.counts.both],
+                    ["#f59e0b", "نص", installs.counts.half],
+                    ["#dc2626", "مشكلة", installs.counts.problems],
+                  ].map(([c, l, n]) => (
+                    <span key={l as string} className="inline-flex items-center gap-1.5 text-slate-700">
+                      <span className="h-2.5 w-2.5 rotate-45" style={{ background: c as string }} />
+                      {l}
+                      <span className="font-semibold tabular-nums text-slate-900">{n}</span>
+                    </span>
+                  ))}
+                </div>
               </div>
             )}
             {tracking && (gpsError || (me && offMap >= 1500) || !me) && (
@@ -501,6 +530,7 @@ export default function NetworkExplorer({
                 building={selected.item}
                 drawingId={cores.drawingId ?? null}
                 boxes={boxesOnBuilding}
+                installs={installs}
                 entry={cores.entries[selected.item.rmsid]}
                 onCores={(patch) => cores.update(selected.item.rmsid, patch)}
                 onBox={(d) => select({ kind: "device", item: d })}
@@ -514,6 +544,7 @@ export default function NetworkExplorer({
                 building={buildingOfBox}
                 onBuilding={(b) => select({ kind: "building", item: b })}
                 faults={faults}
+                installs={installs}
                 drawingId={cores.drawingId ?? null}
               />
             )}
@@ -697,6 +728,7 @@ function BuildingDetails({
   building: b,
   drawingId,
   boxes,
+  installs,
   entry,
   onCores,
   onBox,
@@ -704,6 +736,7 @@ function BuildingDetails({
   building: MapBuilding;
   drawingId: string | null;
   boxes: MapDevice[];
+  installs: InstallsApi;
   entry: CoreEntry | undefined;
   onCores: (patch: Patch) => void;
   onBox: (d: MapDevice) => void;
@@ -764,31 +797,85 @@ function BuildingDetails({
       </div>
 
       {boxes.length > 0 ? (
-        <table className="mt-4 w-full text-xs">
-          <thead className="text-left text-slate-500">
-            <tr>
-              <th className="py-1 font-medium">Box</th>
-              <th className="py-1 font-medium">Floor</th>
-              <th className="py-1 font-medium">Type</th>
-              <th className="py-1 text-right font-medium">Ports</th>
-            </tr>
-          </thead>
-          <tbody>
-            {boxes.map((d) => (
-              <tr key={d.handle} onClick={() => onBox(d)} className="cursor-pointer border-t border-slate-200 hover:bg-slate-100">
-                <td className="py-1.5 font-medium text-slate-900">{d.name}</td>
-                <td className="py-1.5 text-slate-700">{d.floor || "—"}</td>
-                <td className="py-1.5 text-slate-500">
-                  {d.type.replace("HW-QuickODN-FAT", "FAT").replace("Full FastConnect closure", "Closure")}
-                </td>
-                <td className="py-1.5 text-right text-slate-700">{d.block === "FAT_8P" ? d.ports : ""}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <BuildingBoxes boxes={boxes} installs={installs} onBox={onBox} />
       ) : (
-        <p className="mt-3 text-slate-500">No box is mounted on this building.</p>
+        <p className="mt-3 text-slate-500" dir="rtl">
+          مفيش بوكس على العمارة دي.
+          {b.served_by?.length ? ` بتتخدم من: ${b.served_by.join("، ")}` : ""}
+        </p>
       )}
+    </div>
+  );
+}
+
+/** The boxes on a building: install state of box and cable, tick them right here. */
+function BuildingBoxes({
+  boxes,
+  installs,
+  onBox,
+}: {
+  boxes: MapDevice[];
+  installs: InstallsApi;
+  onBox: (d: MapDevice) => void;
+}) {
+  const list = boxes.filter(isInstallable);
+  const done = list.filter((d) => installs.installs[installKey(d)]?.status === "installed").length;
+  const cables = list.filter((d) => installs.installs[installKey(d)]?.cableStatus === "installed").length;
+  const tick = (on: boolean) =>
+    `rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+      on ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
+    }`;
+  return (
+    <div className="mt-4 rounded-xl border border-slate-200">
+      <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2 text-xs" dir="rtl">
+        <span className="font-semibold text-slate-700">البوكسات على العمارة ({list.length})</span>
+        <span className="text-slate-500">
+          اتركب {done}/{list.length} · كابل {cables}/{list.length}
+        </span>
+      </div>
+      <ul className="divide-y divide-slate-100">
+        {list.map((d) => {
+          const k = installKey(d);
+          const i = installs.installs[k];
+          const design = designLength(d);
+          return (
+            <li key={d.handle} className="flex items-center gap-2 px-3 py-2 text-xs">
+              <InstallDot install={i} />
+              <button type="button" onClick={() => onBox(d)} className="min-w-0 flex-1 text-left">
+                <span className="font-semibold text-slate-900">{d.name}</span>
+                <span className="text-slate-500">
+                  {" "}
+                  · {d.floor || "—"} · {d.kind ?? d.type.replace("HW-QuickODN-FAT", "FAT")}
+                </span>
+                <span className="block text-slate-500">
+                  cable {design ?? "—"} m
+                  {i?.cableActual != null && i.cableActual !== design && (
+                    <span className="font-semibold text-amber-700"> → {i.cableActual} m</span>
+                  )}
+                  {(i?.status === "problem" || i?.cableStatus === "problem") && (
+                    <span className="font-semibold text-red-600"> · مشكلة</span>
+                  )}
+                </span>
+              </button>
+              <button
+                type="button"
+                className={tick(i?.status === "installed")}
+                onClick={() => installs.update(k, { status: i?.status === "installed" ? null : "installed" })}
+              >
+                بوكس
+              </button>
+              <button
+                type="button"
+                className={tick(i?.cableStatus === "installed")}
+                onClick={() => installs.update(k, { cableStatus: i?.cableStatus === "installed" ? null : "installed" })}
+              >
+                كابل
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {installs.error && <p className="px-3 pb-2 text-xs text-red-600">{installs.error}</p>}
     </div>
   );
 }
@@ -798,12 +885,14 @@ function DeviceDetails({
   building,
   onBuilding,
   faults,
+  installs,
   drawingId,
 }: {
   device: MapDevice;
   building: MapBuilding | undefined;
   onBuilding: (b: MapBuilding) => void;
   faults: FaultsApi;
+  installs: InstallsApi;
   drawingId: string | null;
 }) {
   const key = boxKey(d.xbox, d.name);
@@ -828,6 +917,18 @@ function DeviceDetails({
         >
           <Building2 className="h-3.5 w-3.5" /> On building {building.rmsid}
         </button>
+      )}
+
+      {isInstallable(d) && (
+        <div className="mt-4 rounded-xl border border-slate-200 p-3">
+          <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Installation</p>
+          <BoxInstall
+            device={d}
+            install={installs.installs[installKey(d)]}
+            onChange={(patch) => installs.update(installKey(d), patch)}
+          />
+          {installs.error && <p className="mt-2 text-xs text-red-600">{installs.error}</p>}
+        </div>
       )}
 
       <div className="mt-4 space-y-2 border-t border-slate-100 pt-4">
@@ -860,7 +961,7 @@ function DeviceDetails({
           drawingId={drawingId}
           type="box"
           targetKey={key}
-          version={mine.map((f) => f.fixedAt ?? f.reportedAt).join("|")}
+          version={`${mine.map((f) => f.fixedAt ?? f.reportedAt).join("|")}|${installs.installs[key]?.updatedAt ?? ""}`}
         />
       </div>
     </div>

@@ -1,12 +1,26 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, Boxes, Cable, CheckCircle2, ChevronDown, Download, Info, Loader2, Network, Waypoints } from "lucide-react";
+import {
+  AlertTriangle,
+  Boxes,
+  Cable,
+  CheckCircle2,
+  ChevronDown,
+  ClipboardCheck,
+  Download,
+  Info,
+  Loader2,
+  Network,
+  Waypoints,
+} from "lucide-react";
 import type { BomItem, DataCheck, Report } from "@/lib/api";
 
 interface MaterialsViewProps {
   report: Report;
   onDownload: () => void;
+  onTracker: () => void;
+  trackerBusy: boolean;
   downloading: boolean;
 }
 
@@ -100,7 +114,7 @@ function Card({ icon: Icon, label, value, sub }: { icon: typeof Boxes; label: st
   );
 }
 
-export default function MaterialsView({ report, onDownload, downloading }: MaterialsViewProps) {
+export default function MaterialsView({ report, onDownload, downloading, onTracker, trackerBusy }: MaterialsViewProps) {
   const bom = report.bom;
   const [x, setX] = useState<string>("all");
 
@@ -160,6 +174,16 @@ export default function MaterialsView({ report, onDownload, downloading }: Mater
             {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             Excel
           </button>
+          <button
+            type="button"
+            onClick={onTracker}
+            disabled={trackerBusy}
+            title="One sheet per X-Box: required vs installed, % done, what is missing"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-60"
+          >
+            {trackerBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ClipboardCheck className="h-4 w-4" />}
+            Tracker
+          </button>
         </div>
       </header>
 
@@ -167,6 +191,7 @@ export default function MaterialsView({ report, onDownload, downloading }: Mater
         <Card icon={Boxes} label="FATs" value={totals.fats.toLocaleString()} />
         <Card icon={Waypoints} label="Closures" value={totals.closures.toLocaleString()} />
         <Card icon={Network} label="Hubs" value={totals.hubs.toLocaleString()} />
+        <Card icon={Cable} label="Pre-connectorised cables" value={totals.cables.toLocaleString()} sub="pieces, all lengths" />
       </section>
 
       {report.check && <DataCheckPanel check={report.check} />}

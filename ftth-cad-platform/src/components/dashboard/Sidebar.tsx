@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Cable,
   CalendarCheck,
   Gauge,
   ClipboardList,
@@ -9,12 +10,13 @@ import {
   Waypoints,
 } from "lucide-react";
 
-export type View = "overview" | "map" | "cores" | "pretest" | "faults" | "materials" | "report";
+export type View = "overview" | "map" | "cores" | "install" | "pretest" | "faults" | "materials" | "report";
 
 export const ITEMS: { id: View; label: string; short: string; icon: typeof LayoutDashboard }[] = [
   { id: "overview", label: "Overview", short: "Home", icon: LayoutDashboard },
   { id: "map", label: "Network map", short: "Map", icon: MapIcon },
   { id: "cores", label: "Cores", short: "Cores", icon: ClipboardList },
+  { id: "install", label: "Installation", short: "Install", icon: Cable },
   { id: "pretest", label: "Pretest", short: "Pretest", icon: Gauge },
   { id: "faults", label: "Faults", short: "Faults", icon: AlertTriangle },
   { id: "materials", label: "Materials", short: "BOM", icon: Package },
@@ -24,7 +26,7 @@ export const ITEMS: { id: View; label: string; short: string; icon: typeof Layou
 /** Phone: the same menu as a bar at the bottom of the screen. */
 export function BottomNav({ view, onChange, faults = 0 }: { view: View; onChange: (view: View) => void; faults?: number }) {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-7 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+    <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-8 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
       {ITEMS.map(({ id, short, icon: Icon }) => {
         const active = view === id;
         return (

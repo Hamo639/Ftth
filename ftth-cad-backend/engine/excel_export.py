@@ -12,10 +12,29 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
+from .diagram import map_kind
 from .linking import MAX_DISTANCE as MAX_BUILDING_DISTANCE, BuildingLinker
 from .models import Drawing
+from .service import OK as LINK_OK, ServiceMap
 from .topology import build_tree
 from .zones import build_zones, zone_of
+
+FAT_KINDS = [("FAT END", "End 1:8"), ("FAT SUB 50_50", "Sub 50:50"), ("FAT SUB 70_30", "Sub 70:30")]
+KIND_SHORT = dict(FAT_KINDS)
+
+
+def fat_kind(dev) -> str:
+    """'End 1:8' / 'Sub 50:50' / 'Sub 70:30' from PRODUCTSPECIFICATION (as checked against the diagram)."""
+    return KIND_SHORT.get(map_kind(dev) or "", "?")
+
+
+def box_kind(dev) -> str:
+    """Short kind of any box: End 1:8, Sub 50:50, Sub 70:30, Closure 5:5, Closure 7:3, Hub, X-Box."""
+    if dev.block == "FAT_8P":
+        return fat_kind(dev)
+    if dev.block == "Branch_box":
+        return map_kind(dev) or "Closure"
+    return {"HUB_BOX_4P": "Hub", "X_BOX_8P": "X-Box"}.get(dev.block, dev.block)
 
 
 # Column headers copied exactly from the team's template (typos included), plus Notes.
@@ -42,8 +61,8 @@ GROUP_FILLS = {"id": "7030A0", "design": "305496", "network": "00796B", "field":
 
 LINK_HEADERS = ["X-Box", "HUB", "Link", "Box", "Box type", "Box floor", "building id",
                 "Building name", "Address", "Floors", "Households", "Commercial",
-                "PON users", "Relation"]
-LINK_WIDTHS = [9, 8, 8, 12, 30, 10, 12, 18, 32, 8, 11, 11, 10, 60]
+                "PON users", "Relation", "Cable (m)", "Link check", "Box kind"]
+LINK_WIDTHS = [9, 8, 8, 12, 30, 10, 12, 18, 32, 8, 11, 11, 10, 60, 10, 30, 11]
 LINK_COLORED_COLS = 6
 
 SUMMARY_HEADERS = ["X-Box", "Hubs", "Closures", "FATs", "Buildings", "PON users",
@@ -97,7 +116,10 @@ def fat_type(dev) -> str:
     if dev.block == "FAT_8P":
         ports = dev.attribs.get("PORTNUMS") or "8"
         is_end = dev.attribs.get("DEVICETYPE") == "END" or spec.upper().endswith("END")
-        return f"HW-QuickODN-FAT({ports}C {'Endbox' if is_end else 'Subbox'})"
+        if is_end:
+            return f"HW-QuickODN-FAT({ports}C Endbox)"
+        ratio = " 50:50" if "50_50" in spec else " 70:30" if "70_30" in spec else ""
+        return f"HW-QuickODN-FAT({ports}C Subbox{ratio})"
     return spec or dev.block
 
 
@@ -274,7 +296,7 @@ def _write_cores_sheet(ws, tree, labels, linker, cores_input=None):
     return len(rows)
 
 
-def _write_xbox_sheet(ws, label, xb, linker, notes):
+def _write_xbox_sheet(ws, label, xb, linker, notes, service=None):
     for col, (text, width) in enumerate(zip(FAT_HEADERS, FAT_WIDTHS), start=1):
         ws.cell(row=1, column=col, value=text)
         ws.column_dimensions[get_column_letter(col)].width = width
@@ -290,6 +312,8 @@ def _write_xbox_sheet(ws, label, xb, linker, notes):
     for h, dev in _device_rows(xb):
         building, dist, method = linker.find(dev.x, dev.y)
         row_notes = list(notes.get(dev.handle, []))
+        if service is not None and service.check.get(dev.handle, LINK_OK).startswith("⚠"):
+            row_notes.append(f"building id: {service.check[dev.handle]}")
         building_id = building.attribs.get("RMSID") if building is not None else None
         if _link_note(method, dist):
             row_notes.append(_link_note(method, dist))
@@ -388,7 +412,7 @@ def _box_index(tree, labels):
     return boxes
 
 
-def _write_building_boxes_sheet(ws, drawing, tree, labels, linker):
+def _write_building_boxes_sheet(ws, drawing, tree, labels, linker, service):
     """One row per (box, building): which box sits on which building, and its place in the tree."""
     _style_header(ws, LINK_HEADERS, LINK_WIDTHS, height=30)
     boxes = _box_index(tree, labels)
@@ -410,12 +434,25 @@ def _write_building_boxes_sheet(ws, drawing, tree, labels, linker):
     for building in drawing.buildings:
         if building.handle in covered:
             continue
-        dev, dist = fat_index.nearest(building.x, building.y)
-        if dev is None:
-            continue
-        label, h, l, n, _ = boxes[dev.handle]
-        rows.append(((label, h, l, n), dev, building,
-                     f"NO box on this building - nearest box is {dist:.0f} m away (check the drop cable)", 2))
+        how, served = service.served_how[building.handle], service.served_by[building.handle]
+        served = [d for d in served if d.handle in boxes]
+        if not served:
+            dev, dist = fat_index.nearest(building.x, building.y)
+            if dev is None:
+                continue
+            served, how = [dev], "nearest box"
+        names = ", ".join(f"{d.xbox}/{d.name}" for d in served)
+        if how == "FAT boundary":
+            on = {service.on[d.handle].attribs.get("RMSID") for d in served if service.on.get(d.handle)}
+            relation = (f"NO box on this building - served from its FAT boundary by {names}"
+                        + (f" (on {', '.join(sorted(on))})" if on else ""))
+        else:
+            dev = served[0]
+            dist = float(np.hypot(dev.x - building.x, dev.y - building.y))
+            relation = (f"NO box on this building and no FAT boundary - nearest box is {dev.xbox}/{dev.name}, "
+                        f"{dist:.0f} m away (check the drop cable)")
+        label, h, l, n, _ = boxes[served[0].handle]
+        rows.append(((label, h, l, n), served[0], building, relation, 2))
 
     rows.sort(key=lambda r: (_xbox_order(r[0][0]), r[0][1], r[0][2], r[0][3], r[4],
                              (r[2].attribs.get("RMSID", "") if r[2] else "")))
@@ -428,12 +465,15 @@ def _write_building_boxes_sheet(ws, drawing, tree, labels, linker):
                   dev.attribs.get("BOX_LOCATION") or None,
                   a.get("RMSID"), a.get("NAME"), a.get("ADDRESS"),
                   _to_int(a.get("NUMBEROFFLOORS")), _to_int(a.get("TOTALHOUSEHOLD")),
-                  _to_int(a.get("NO.COMMERCIAL")), _to_int(a.get("NUMBEROFPONUSERS")), relation]
+                  _to_int(a.get("NO.COMMERCIAL")), _to_int(a.get("NUMBEROFPONUSERS")), relation,
+                  _to_int(dev.attribs.get("CABLE_LENGTH")) if kind != 2 else None,
+                  service.check.get(dev.handle) if kind != 2 else service.served_how.get(building.handle),
+                  fat_kind(dev) if kind != 2 else None]
         band = _fill(HUB_BANDS[hub_band.setdefault((label, h), len(hub_band)) % 2])
         for col, value in enumerate(values, start=1):
             cell = ws.cell(row=r, column=col, value=value)
             cell.font = BODY_FONT if col <= LINK_COLORED_COLS else PLAIN_FONT
-            cell.alignment = ARABIC if col in (8, 9) else LEFT if col == 14 else CENTER
+            cell.alignment = ARABIC if col in (8, 9) else LEFT if col in (14, 16) else CENTER
             if col <= LINK_COLORED_COLS:
                 cell.fill = band
             elif kind == 2:
@@ -444,7 +484,7 @@ def _write_building_boxes_sheet(ws, drawing, tree, labels, linker):
     return len(rows)
 
 
-def _write_buildings_sheet(ws, drawing, zones, linker, fat_devices, notes, labels):
+def _write_buildings_sheet(ws, drawing, zones, linker, fat_devices, notes, labels, service=None):
     _style_header(ws, BUILDING_HEADERS, BUILDING_WIDTHS, height=30)
     for col, (_, _, group) in enumerate(BUILDING_COLUMNS, start=1):
         ws.cell(row=1, column=col).fill = _fill(GROUP_FILLS[group])
@@ -473,10 +513,16 @@ def _write_buildings_sheet(ws, drawing, zones, linker, fat_devices, notes, label
     rows = []
     for b in drawing.buildings:
         a = b.attribs
-        xbox = zone_of((b.x, b.y), zones)
+        zone = zone_of((b.x, b.y), zones)
+        xbox = service.xbox[b.handle] if service is not None else zone
         row_notes = list(notes.get(b.handle, []))
-        if xbox.startswith("OVERLAP"):
+        if service is not None and zone != xbox:
+            row_notes.append(f"stands in {zone.replace('OVERLAP:', 'the overlap of ')}; its boxes are {xbox}")
+        elif xbox.startswith("OVERLAP"):
             row_notes.append("inside two X-Box boundaries")
+        if service is not None and service.served_how[b.handle] == "FAT boundary":
+            row_notes.append("no box on it - served by " + ", ".join(
+                f"{d.xbox}/{d.name}" for d in service.served_by[b.handle]))
         rows.append((xbox, a.get("RMSID", ""), b, row_notes))
     rows.sort(key=lambda r: (_xbox_order(r[0]), r[1]))
 
@@ -505,6 +551,109 @@ def _write_buildings_sheet(ws, drawing, zones, linker, fat_devices, notes, label
     ws.freeze_panes = "C2"
     ws.auto_filter.ref = f"A1:{get_column_letter(len(BUILDING_HEADERS))}{last}"
     return len(rows)
+
+
+CABLE_SHEET_FIXED = ["X-Box", "building id", "Name", "Floors", "PON users", "Boxes on building",
+                     "End 1:8", "Sub 50:50", "Sub 70:30",
+                     "Boxes (floor · type)", "FAT ports", "Cable per box"]
+CABLE_SHEET_TAIL = ["Cable pieces", "Cable total (m)", "No box on it - served by",
+                    "Same FAT boundary", "Link check"]
+
+
+def _write_building_cables_sheet(ws, drawing, service, labels):
+    """One row per building: its boxes, the FastConnect cable of each box, totals per length.
+
+    The cable of a box is its CABLE_LENGTH: the pre-connectorised single-core cable that feeds
+    it. A building with no box of its own gets no cable here; the boxes that serve it are named
+    (from its FAT boundary) and their cables are counted on the building they are mounted on.
+    """
+    lengths = sorted({v for d in service.fats
+                      if isinstance(v := _to_int(d.attribs.get("CABLE_LENGTH")), int)})
+    headers = CABLE_SHEET_FIXED + [f"{n} m" for n in lengths] + CABLE_SHEET_TAIL
+    widths = [9, 12, 14, 7, 9, 9, 8, 8, 8, 46, 8, 40] + [6] * len(lengths) + [24, 10, 34, 28, 26]
+    _style_header(ws, headers, widths, height=34)
+    for col, color in ((7, "C00000"), (8, "2F5597"), (9, "548235")):
+        ws.cell(row=1, column=col).fill = _fill(color)
+    first_len = len(CABLE_SHEET_FIXED) + 1
+    for i in range(len(lengths)):
+        ws.cell(row=1, column=first_len + i).fill = _fill("00796B")
+
+    order = {label: i for i, label in enumerate(labels)}
+    rows = []
+    for b in drawing.buildings:
+        own = service.own.get(b.handle, [])
+        own = sorted(own, key=lambda d: [(0, int(t)) if t.isdigit() else (1, t)
+                                         for t in re.split(r"(\d+)", d.name or "") if t])
+        xbox = service.xbox[b.handle]
+        first = own[0].name if own else (service.served_by[b.handle][0].name if service.served_by[b.handle] else "~")
+        key = (order.get(xbox, 999), [(0, int(t)) if t.isdigit() else (1, t)
+                                      for t in re.split(r"(\d+)", first) if t], b.attribs.get("RMSID", ""))
+        rows.append((key, b, own))
+    rows.sort(key=lambda r: r[0])
+
+    totals = [0] * len(lengths)
+    total_m = 0
+    for r, (_key, b, own) in enumerate(rows, start=2):
+        a = b.attribs
+        cable = {d.handle: _to_int(d.attribs.get("CABLE_LENGTH")) for d in own}
+        per_len = [sum(1 for d in own if cable[d.handle] == n) for n in lengths]
+        for i, v in enumerate(per_len):
+            totals[i] += v
+        metres = sum(v for v in cable.values() if isinstance(v, int))
+        total_m += metres
+        pieces = ", ".join(f"{c}×{n} m" for n, c in zip(lengths, per_len) if c)
+        served = ""
+        if service.served_how[b.handle] in ("FAT boundary", "nearest box", "none"):
+            boxes = service.served_by[b.handle]
+            served = ", ".join(f"{d.xbox}/{d.name}" for d in boxes)
+            hosts = sorted({service.on[d.handle].attribs.get("RMSID") for d in boxes if service.on.get(d.handle)})
+            if hosts:
+                served += f" (on {', '.join(hosts)})"
+            if service.served_how[b.handle] != "FAT boundary":
+                served = (f"⚠ nearest box {served}" if served else "⚠ no box found")
+        checks = {service.check[d.handle] for d in own}
+        check = (next((c for c in checks if c.startswith("⚠")), None) or (LINK_OK if own else "")) if checks else (
+            "from FAT boundary" if service.served_how[b.handle] == "FAT boundary" else "")
+        values = ([service.xbox[b.handle], a.get("RMSID"), a.get("NAME"), _to_int(a.get("NUMBEROFFLOORS")),
+                   _to_int(a.get("NUMBEROFPONUSERS")), len(own),
+                   *[sum(1 for d in own if fat_kind(d) == short) or None for _k, short in FAT_KINDS],
+                   ", ".join(f"{d.name} ({d.attribs.get('BOX_LOCATION') or '?'} · {fat_kind(d)})" for d in own) or None,
+                   sum(_to_int(d.attribs.get("PORTNUMS")) or 8 for d in own) or None,
+                   " · ".join(f"{d.name} {cable[d.handle]} m" for d in own) or None]
+                  + [v or None for v in per_len]
+                  + [pieces or None, metres or None, served or None,
+                     ", ".join(service.neighbours[b.handle]) or None, check or None])
+        for col, value in enumerate(values, start=1):
+            cell = ws.cell(row=r, column=col, value=value)
+            cell.font, cell.border = PLAIN_FONT, BORDER
+            cell.alignment = ARABIC if col == 3 else LEFT if col in (10, 12) or col >= first_len + len(lengths) else CENTER
+        if not own:
+            for col in range(1, len(values) + 1):
+                ws.cell(row=r, column=col).fill = _fill("FFE699")
+
+    last = len(rows) + 1
+    tot = last + 1
+    ws.cell(row=tot, column=2, value="Total").font = BODY_FONT
+    for col in (6, 7, 8, 9, 11):
+        letter = get_column_letter(col)
+        ws.cell(row=tot, column=col, value=f"=SUM({letter}2:{letter}{last})").font = BODY_FONT
+    for i in range(len(lengths)):
+        col = get_column_letter(first_len + i)
+        ws.cell(row=tot, column=first_len + i, value=f"=SUM({col}2:{col}{last})").font = BODY_FONT
+    mcol = get_column_letter(first_len + len(lengths) + 1)
+    ws.cell(row=tot, column=first_len + len(lengths) + 1, value=f"=SUM({mcol}2:{mcol}{last})").font = BODY_FONT
+    for col in range(1, len(headers) + 1):
+        ws.cell(row=tot, column=col).border = Border(top=GROUP_SIDE)
+    ws.cell(row=tot + 2, column=1, value=(
+        "Cable per box = CABLE_LENGTH of the box (the FastConnect single-core cable that feeds it). "
+        "Yellow rows: no box on the building; it is served by the boxes named, counted on their own building.")
+    ).font = Font(name=FONT_NAME, italic=True, color="595959")
+    ws.conditional_formatting.add(f"{get_column_letter(len(headers))}2:{get_column_letter(len(headers))}{last}",
+                                  FormulaRule(formula=[f'LEFT({get_column_letter(len(headers))}2,1)="⚠"'],
+                                              fill=CHECK_FILL, font=CHECK_FONT))
+    ws.freeze_panes = "C2"
+    ws.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{last}"
+    return {"rows": len(rows), "pieces": dict(zip(lengths, totals)), "metres": total_m}
 
 
 def _write_summary_sheet(ws, labels):
@@ -596,8 +745,9 @@ def _write_readme_sheet(ws, source_name):
         ("Where each column comes from", True),
         ("HUB / FAT Name: the device NAME attribute; rows are grouped hub by hub, leg by leg.", False),
         ("building id: the building whose footprint (basemap layer) contains the box, or whose outline is "
-         f"closest within {MAX_BUILDING_DISTANCE:.0f} m. The drawing does not store this link, so it is "
-         "computed; it matched a hand-checked X8 sheet 26/26. A note says when a footprint was not found.", False),
+         f"closest within {MAX_BUILDING_DISTANCE:.0f} m. It is then checked against the designer's FAT boundary "
+         "(the outline drawn around each group of FATs and the buildings they serve): 'Link check' says "
+         "'✓ footprint + FAT boundary' when both agree and starts with ⚠ when they do not.", False),
         ("Desgin no. of floors: the box BOX_LOCATION attribute (GF, 3F, OD = outdoor, ...).", False),
         ("FAT Type: mapped from the box type in the drawing (block, layer and attributes) to the product names "
          "of the template.", False),
@@ -606,8 +756,14 @@ def _write_readme_sheet(ws, source_name):
         ("", False),
         ("Building Boxes sheet", True),
         ("One row per box and the building it is mounted on, in network order: X-Box > HUB > Link > Box.", False),
-        ("Buildings with no box of their own are listed under the nearest box and highlighted in yellow: "
-         "they are served by a drop cable from a box on another building, so confirm that box on site.", False),
+        ("Buildings with no box of their own are highlighted in yellow and listed under the boxes of their "
+         "FAT boundary - the boxes the designer drew to serve them - not simply the nearest box. Only when a "
+         "building has no FAT boundary is the nearest box used, and the row says so.", False),
+        ("", False),
+        ("Building Cables sheet", True),
+        ("One row per building: how many boxes are on it, their names and floors, the FastConnect cable of each "
+         "box (CABLE_LENGTH), how many pieces of each length, and the metres in total. The Total row adds up to "
+         "the single-core FAT cables of the materials list.", False),
         ("", False),
         ("Automatic corrections", True),
         ("Devices are listed under their corrected X-Box and name. Only high-confidence fixes are applied; "
@@ -627,22 +783,25 @@ def write_workbook(drawing: Drawing, notes: dict | None = None,
     zones = build_zones(drawing)
     tree, _ = build_tree(drawing)
     linker = BuildingLinker(drawing.buildings, drawing.footprints)
+    service = ServiceMap(drawing, linker)
     labels = sorted((k for k in tree if k), key=_xbox_order)
 
     wb = Workbook()
     cores_ws = wb.active
     cores_ws.title = CORES_SHEET
     summary = wb.create_sheet("Summary")
+    cables_ws = wb.create_sheet("Building Cables")
     links_ws = wb.create_sheet("Building Boxes")
     buildings_ws = wb.create_sheet("Buildings")
 
     for label in labels:
-        _write_xbox_sheet(wb.create_sheet(label[:31]), label, tree[label], linker, notes)
+        _write_xbox_sheet(wb.create_sheet(label[:31]), label, tree[label], linker, notes, service)
 
     fat_devices = [d for d in drawing.devices if d.block == "FAT_8P"]
     _write_cores_sheet(cores_ws, tree, labels, linker, cores_input)
-    _write_building_boxes_sheet(links_ws, drawing, tree, labels, linker)
-    _write_buildings_sheet(buildings_ws, drawing, zones, linker, fat_devices, notes, labels)
+    _write_building_cables_sheet(cables_ws, drawing, service, labels)
+    _write_building_boxes_sheet(links_ws, drawing, tree, labels, linker, service)
+    _write_buildings_sheet(buildings_ws, drawing, zones, linker, fat_devices, notes, labels, service)
     _write_summary_sheet(summary, labels)
     if issues is not None:
         _write_issues_sheet(wb.create_sheet("Issues"), issues)

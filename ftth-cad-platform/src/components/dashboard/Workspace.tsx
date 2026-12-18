@@ -9,7 +9,9 @@ import CoresView from "./CoresView";
 import OverviewView from "./OverviewView";
 import { useFaults } from "@/lib/faults";
 import { usePretest } from "@/lib/pretest";
+import { useInstalls } from "@/lib/installs";
 import PretestView from "./PretestView";
+import InstallView from "./InstallView";
 import DailyReport from "./DailyReport";
 import FaultsView from "./FaultsView";
 import MaterialsView from "./MaterialsView";
@@ -39,6 +41,8 @@ export default function Workspace({ getFile, fileKey, report, userEmail, notice,
   const cores = useCores(report.source, fileKey);
   const faults = useFaults(cores.drawingId);
   const pretest = usePretest(cores.drawingId);
+  const installs = useInstalls(cores.drawingId);
+  const [installX, setInstallX] = useState<string | null>(null);
   const [view, setView] = useState<View>("overview");
   const [mapX, setMapX] = useState<string | null>(null);
   const [focusHandle, setFocusHandle] = useState<string | null>(null);
@@ -49,7 +53,7 @@ export default function Workspace({ getFile, fileKey, report, userEmail, notice,
     setExporting(kind);
     setExportError(null);
     try {
-      const { blob, filename } = await exportExcel(await getFile(), cores.entries, kind, pretest.byXBox());
+      const { blob, filename } = await exportExcel(await getFile(), cores.entries, kind, pretest.byXBox(), installs.installs);
       saveBlob(blob, filename);
     } catch (e) {
       setExportError(e instanceof Error ? e.message : "Unexpected error");
@@ -95,7 +99,16 @@ export default function Workspace({ getFile, fileKey, report, userEmail, notice,
         )}
         <main className="flex-1 overflow-y-auto p-3 pb-24 sm:p-6 md:pb-6">
           {view === "overview" && (
-            <OverviewView report={report} cores={cores.entries} onOpenMap={(x) => openMap({ x })} />
+            <OverviewView
+              report={report}
+              cores={cores.entries}
+              installs={installs.installs}
+              onOpenMap={(x) => openMap({ x })}
+              onOpenInstall={(x) => {
+                setInstallX(x);
+                setView("install");
+              }}
+            />
           )}
           {view === "map" && (
             <NetworkExplorer
@@ -105,10 +118,22 @@ export default function Workspace({ getFile, fileKey, report, userEmail, notice,
               focusHandle={focusHandle}
               cores={cores}
               faults={faults}
+              installs={installs}
             />
           )}
           {view === "cores" && (
             <CoresView report={report} cores={cores} onShowOnMap={(handle) => openMap({ handle })} />
+          )}
+          {view === "install" && (
+            <InstallView
+              key={installX ?? "first"}
+              initialX={installX}
+              report={report}
+              installs={installs}
+              onShowOnMap={(handle) => openMap({ handle })}
+              onDownload={() => void download("progress")}
+              downloading={exporting === "progress"}
+            />
           )}
           {view === "pretest" && (
             <PretestView
@@ -122,9 +147,17 @@ export default function Workspace({ getFile, fileKey, report, userEmail, notice,
             <FaultsView report={report} faults={faults} onShowOnMap={(handle) => openMap({ handle })} />
           )}
           {view === "materials" && (
-            <MaterialsView report={report} onDownload={() => void download("bom")} downloading={exporting === "bom"} />
+            <MaterialsView
+              report={report}
+              onDownload={() => void download("bom")}
+              downloading={exporting === "bom"}
+              onTracker={() => void download("tracker")}
+              trackerBusy={exporting === "tracker"}
+            />
           )}
-          {view === "report" && <DailyReport report={report} entries={cores.entries} faults={faults.faults} />}
+          {view === "report" && (
+            <DailyReport report={report} entries={cores.entries} faults={faults.faults} installs={installs.installs} />
+          )}
         </main>
         <BottomNav view={view} onChange={setView} faults={faults.open.length} />
       </div>

@@ -66,4 +66,4 @@ def test_offline_copy_has_pretest(generic_dxf):
                         data={"cores": "{}", "pretest": json.dumps({"X1": {"2": 5.5}})})
     assert r.status_code == 200
     html = r.text
-    assert "pretestList" in html and "exportPretest" in html and '"pretest_seed":{"X1":{"2":5.5}}' in html
+    assert "pagePretest" in html and "exportPretest" in html and '"pretest_seed":{"X1":{"2":5.5}}' in html

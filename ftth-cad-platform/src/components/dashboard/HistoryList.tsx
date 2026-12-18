@@ -1,7 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, Camera, CircleDot, Hash, History, Layers, RotateCcw, StickyNote, Wrench } from "lucide-react";
+import {
+  AlertTriangle,
+  Camera,
+  CircleDot,
+  Hash,
+  History,
+  Layers,
+  Package,
+  RotateCcw,
+  StickyNote,
+  Wrench,
+} from "lucide-react";
 import { type Activity, loadActivity } from "@/lib/activity";
 import { STATUS, type Status } from "@/lib/cores";
 
@@ -14,7 +25,10 @@ const ICON: Record<string, typeof CircleDot> = {
   fault: AlertTriangle,
   fixed: Wrench,
   reopened: RotateCcw,
+  install: Package,
 };
+
+const INSTALL_AR: Record<string, string> = { installed: "اتركب", problem: "مشكلة", none: "اتلغى" };
 
 function describe(a: Activity): { text: string; color: string } {
   switch (a.action) {
@@ -37,6 +51,16 @@ function describe(a: Activity): { text: string; color: string } {
       return { text: `العطل اتصلح${a.detail ? `: ${a.detail}` : ""}`, color: "#16a34a" };
     case "reopened":
       return { text: "العطل اتفتح تاني", color: "#dc2626" };
+    case "install": {
+      // "box:installed|cable:installed:45"
+      const parts = a.detail.split("|").map((p) => {
+        const [what, state, metres] = p.split(":");
+        const label = what === "box" ? "البوكس" : "الكابل";
+        return `${label} ${INSTALL_AR[state] ?? state}${metres ? ` (${metres} م)` : ""}`;
+      });
+      const problem = a.detail.includes("problem");
+      return { text: parts.join(" · "), color: problem ? "#dc2626" : "#16a34a" };
+    }
     default:
       return { text: `${a.action} ${a.detail}`, color: "var(--color-slate-600)" };
   }

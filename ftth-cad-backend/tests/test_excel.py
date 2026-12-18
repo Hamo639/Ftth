@@ -15,7 +15,7 @@ def workbook(sample_path):
 
 
 def test_sheet_order(workbook):
-    assert workbook.sheetnames == ["Cores", "Summary", "Building Boxes", "Buildings", *XBOX_SHEETS, "Issues", "README"]
+    assert workbook.sheetnames == ["Cores", "Summary", "Building Cables", "Building Boxes", "Buildings", *XBOX_SHEETS, "Issues", "README"]
 
 
 def test_headers_match_template(workbook):

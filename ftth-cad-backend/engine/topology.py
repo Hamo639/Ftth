@@ -5,7 +5,7 @@ from .models import Device, Drawing
 
 XBOX_RE = re.compile(r"^X(\d+)$")
 HUB_RE = re.compile(r"^H(\d+)$")
-LEG_ITEM_RE = re.compile(r"^H(\d+)L(\d+)([BC])(\d+)$")
+LEG_ITEM_RE = re.compile(r"^H(\d+)L(\d+)(?:(B)(\d+)|(C)(\d*))$")  # LLD names its closure "H3L1C" (no number)
 
 
 @dataclass
@@ -39,7 +39,8 @@ def build_tree(drawing: Drawing) -> tuple[dict[str, XBox], list[Device]]:
         elif m := HUB_RE.match(name):
             xbox.hubs.setdefault(int(m[1]), Hub()).devices.append(d)
         elif m := LEG_ITEM_RE.match(name):
-            hub_no, leg_no, kind, n = int(m[1]), int(m[2]), m[3], int(m[4])
+            hub_no, leg_no = int(m[1]), int(m[2])
+            kind, n = ("B", int(m[4])) if m[3] else ("C", int(m[6] or 1))
             leg = xbox.hubs.setdefault(hub_no, Hub()).legs.setdefault(leg_no, Leg())
             target = leg.boxes if kind == "B" else leg.closures
             target.setdefault(n, []).append(d)

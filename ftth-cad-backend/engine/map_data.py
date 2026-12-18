@@ -1,6 +1,7 @@
-from .excel_export import fat_type
+from .excel_export import box_kind, fat_type
 from .linking import BuildingLinker
 from .models import Drawing
+from .service import ServiceMap
 from .zones import build_zones, zone_of
 
 DEFAULT_UTM_ZONE = 36  # Egypt (Alexandria) drawings use UTM zone 36N
@@ -25,6 +26,7 @@ def _utm_zone(drawing: Drawing) -> int:
 def build_map(drawing: Drawing) -> dict:
     zones = build_zones(drawing)
     linker = BuildingLinker(drawing.buildings, drawing.footprints)
+    service = ServiceMap(drawing, linker)  # X-Box of each building = X-Box of the boxes that serve it
 
     zone_items = [
         {"label": label, "points": [[_r(x), _r(y)] for x, y in poly.vertices]}
@@ -39,7 +41,9 @@ def build_map(drawing: Drawing) -> dict:
             "rmsid": a.get("RMSID", ""),
             "name": a.get("NAME", ""),
             "address": a.get("ADDRESS", ""),
-            "xbox": zone_of((b.x, b.y), zones),
+            "xbox": service.xbox.get(b.handle) or zone_of((b.x, b.y), zones),
+            "served_by": ([f"{d.xbox}/{d.name}" for d in service.served_by.get(b.handle, [])]
+                          if service.served_how.get(b.handle) in ("FAT boundary", "nearest box") else []),
             "x": _r(b.x),
             "y": _r(b.y),
             "type": a.get("BUILDINGTYPE", ""),
@@ -66,6 +70,7 @@ def build_map(drawing: Drawing) -> dict:
             "floor": d.attribs.get("BOX_LOCATION", ""),
             "ports": int(ports) if str(ports).isdigit() else (8 if d.block == "FAT_8P" else 0),
             "cable_length": d.attribs.get("CABLE_LENGTH", ""),
+            "kind": box_kind(d),
             "building": building.handle if building is not None else "",
         })
 

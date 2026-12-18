@@ -59,6 +59,7 @@ export interface MapBuilding {
   households: string;
   commercial: string;
   pon_users: string;
+  served_by?: string[]; // no box on it: the boxes that serve it (FAT boundary), e.g. "X3/H3L3B2"
 }
 
 export interface MapDevice {
@@ -73,6 +74,7 @@ export interface MapDevice {
   floor: string;
   ports: number;
   cable_length: string;
+  kind?: string; // End 1:8 · Sub 50:50 · Sub 70:30 · Closure 5:5 · Closure 7:3 · Hub · X-Box (older reports: absent)
   building: string; // handle of the building the box sits on, "" if none
 }
 
@@ -146,14 +148,18 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 async function postFile(path: string, file: File, fields: Record<string, string> = {}): Promise<Response> {
   const body = new FormData();
-  body.append("file", file);
+  // sent gzipped (the engine unzips it): ~10x less to upload, big LLD drawings included
+  const stream = file.stream().pipeThrough(new CompressionStream("gzip"));
+  body.append("file", new File([await new Response(stream).blob()], file.name, { type: "application/gzip" }));
   for (const [key, value] of Object.entries(fields)) body.append(key, value);
 
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, { method: "POST", body });
   } catch {
-    throw new Error("Cannot reach the analysis server. Is it running?");
+    throw new Error(
+      `Cannot reach the analysis server (${API_URL}). Uploading a new drawing and downloads need it running; saved drawings still open.`,
+    );
   }
 
   if (!res.ok) {
@@ -172,7 +178,7 @@ export async function analyzeDxf(file: File): Promise<Report> {
 }
 
 /** What the download menu can produce. */
-export type ExcelKind = "field" | "cores" | "dxf" | "bom" | "offline" | "pretest";
+export type ExcelKind = "field" | "cores" | "progress" | "dxf" | "bom" | "tracker" | "offline" | "pretest";
 
 const DOWNLOAD: Record<ExcelKind, { path: string; suffix: string }> = {
   field: { path: "/export", suffix: "_field.xlsx" },
@@ -181,6 +187,8 @@ const DOWNLOAD: Record<ExcelKind, { path: string; suffix: string }> = {
   bom: { path: "/export-bom", suffix: "_materials.xlsx" },
   offline: { path: "/export-offline", suffix: "_offline.html" },
   pretest: { path: "/export-pretest", suffix: "_pretest.xlsx" },
+  tracker: { path: "/export-tracker", suffix: "_materials_tracker.xlsx" },
+  progress: { path: "/export-progress", suffix: "_site_progress.xlsx" },
 };
 
 export async function exportExcel(
@@ -188,15 +196,24 @@ export async function exportExcel(
   cores: Record<string, unknown> = {},
   kind: ExcelKind = "field",
   pretest: Record<string, Record<string, number>> = {}, // X-Box -> fiber -> reading
+  installs: Record<string, unknown> = {}, // "X34/H2L1B3" -> box & cable install
 ): Promise<{ blob: Blob; filename: string }> {
   const { path, suffix } = DOWNLOAD[kind];
   const fields: Record<string, string> =
-    kind === "dxf" || kind === "bom"
+    kind === "dxf" || kind === "bom" || kind === "tracker"
       ? {}
       : kind === "pretest"
         ? { pretest: JSON.stringify(pretest) }
         : kind === "offline"
-          ? { cores: JSON.stringify(cores), pretest: JSON.stringify(pretest) }
+          ? {
+              cores: JSON.stringify(cores),
+              pretest: JSON.stringify(pretest),
+              installs: JSON.stringify(installs),
+              // the phone file links to the installable field app (only when the site runs on https)
+              app_url: typeof window !== "undefined" && window.location.protocol === "https:" ? `${window.location.origin}/field/index.html` : "",
+            }
+          : kind === "progress"
+            ? { cores: JSON.stringify(cores), installs: JSON.stringify(installs) }
           : { cores: JSON.stringify(cores) };
   const res = await postFile(path, file, fields);
   const disposition = res.headers.get("Content-Disposition") ?? "";

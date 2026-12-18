@@ -43,10 +43,13 @@ interface NetworkMapProps {
   statusFill: Record<string, string>; // building handle -> status colour
   checkHandles: Set<string>; // buildings to double-check (cores >= floors)
   faultHandles: Set<string>; // boxes with an open fault: they blink red
+  boxFill?: Record<string, string>; // box handle -> install colour (status mode)
   me?: { point: Point; accuracy: number } | null; // GPS position, drawing coordinates
 }
 
 const NOT_STARTED = "#94a3b8";
+const NO_FILL: Record<string, string> = {};
+const isXboxBlock = (block: string) => block === "X_BOX_8P";
 const CHECK = "#ea580c";
 
 /** Darker version of a #rrggbb colour, for outlines. */
@@ -82,6 +85,7 @@ interface StaticLayersProps {
   colorMode: ColorMode;
   statusFill: Record<string, string>;
   checkHandles: Set<string>;
+  boxFill: Record<string, string>;
 }
 
 /** Everything that does not move when you pan: memoised so dragging stays smooth. */
@@ -98,6 +102,7 @@ const StaticLayers = memo(function StaticLayers({
   colorMode,
   statusFill,
   checkHandles,
+  boxFill,
 }: StaticLayersProps) {
   const ink = useInk();
   const byStatus = colorMode === "status" && !!data.outline_owner;
@@ -270,7 +275,10 @@ const StaticLayers = memo(function StaticLayers({
       {layers.boxes &&
         devices.map((d) => {
           const [cx, cy] = project(d.x, d.y);
-          const color = colors[d.xbox] ?? FALLBACK;
+          // status map: boxes are grey until the box or its cable is installed (green / amber / red)
+          const installed =
+            colorMode === "status" && !isXboxBlock(d.block) ? (boxFill[d.handle] ?? NOT_STARTED) : undefined;
+          const color = installed ?? colors[d.xbox] ?? FALLBACK;
           const isXbox = d.block === "X_BOX_8P";
           const size = isXbox ? r * 4 : d.block === "HUB_BOX_4P" ? r * 2.4 : r * 1.4;
           return (
@@ -330,6 +338,7 @@ function NetworkMap({
   colorMode,
   statusFill,
   checkHandles,
+  boxFill = NO_FILL,
   faultHandles,
   me = null,
 }: NetworkMapProps) {
@@ -496,6 +505,7 @@ function NetworkMap({
         colorMode={colorMode}
         statusFill={statusFill}
         checkHandles={checkHandles}
+        boxFill={boxFill}
       />
 
       {/* open faults: a red ring that grows and fades, over a blinking red box, at every zoom */}

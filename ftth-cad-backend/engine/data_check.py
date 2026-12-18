@@ -9,6 +9,7 @@ import re
 from collections import Counter, defaultdict
 
 from .bom import FEED_CABLE, owner_xbox, product
+from .diagram import compare
 from .models import Drawing
 from .zones import build_zones, zone_of
 
@@ -150,6 +151,32 @@ def build_check(drawing: Drawing) -> dict:
         "رموز تانية على الخريطة مش متحسبة خامات",
         [f"{name} ×{n}" for name, n in symbols.most_common()],
         "زي غرف التفتيش الموجودة. لو حاجة منهم خامات جديدة، قولّي."))
+
+    # 10b. LLD: the copies of the map must agree with the main one
+    checks.append(_check(
+        "copies_differ", "warning", "Same box with different data in another copy of the map",
+        "نفس البوكس مكتوب ببيانات مختلفة في نسخة تانية من الخريطة",
+        drawing.meta.get("copies_differ", []),
+        "الحصر اتعمل من الخريطة الأساسية. راجع أنهي نسخة صح."))
+
+    # 10c. LLD: every box against the splitting diagram drawn by the design tool
+    diag = compare(drawing)
+    if diag is not None:
+        checks.append(_check(
+            "diagram_match", "warning",
+            f"Map vs splitting diagram ({diag['matched']}/{diag['boxes_compared']} boxes identical)",
+            f"مطابقة الخريطة مع الدياجرام: {diag['matched']} من {diag['boxes_compared']} بوكس متطابق في النوع والاسم وطول الكابل",
+            diag["issues"],
+            "كل FAT وكلوجر اتقارن بالنوع والاسم وطول الكابل والمسافة، والهابات بالعدد ومسافة الـ MPO."))
+
+    # 10d. which box serves which building: footprint vs the designer's FAT boundaries
+    if drawing.meta.get("fat_boundaries"):
+        from .service import ServiceMap
+        checks.append(_check(
+            "box_building_link", "warning", "Box / building link: footprint and FAT boundary disagree",
+            "ربط البوكس بالعمارة: حدود العمارة وحدود الـ FAT مش متفقين",
+            ServiceMap(drawing).problems(),
+            "كل FAT اتقارن مكانه على العمارة بحدود الـ FAT اللي رسمها الديزاينر. العمارة اللي مفيهاش بوكس بتتخدم من بوكسات حدود الـ FAT بتاعتها."))
 
     # 11. buildings: ids missing from the main map, repeated ids, buildings without floors
     checks.append(_check(

@@ -13,12 +13,19 @@ export interface SavedDrawing {
   stats: { buildings?: number; boxes?: number; xboxes?: number } | null;
 }
 
-const dxfPath = (key: string) => `${key}.dxf`;
+const dxfPath = (key: string) => `${key}.dxf.gz`; // gzipped: a 56 MB DXF is ~6 MB, under the 50 MB limit
+const oldDxfPath = (key: string) => `${key}.dxf`; // drawings saved before compression
 const reportPath = (key: string) => `${key}.json.gz`;
 
 async function gzip(text: string): Promise<Blob> {
   const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
   return new Response(stream).blob();
+}
+
+/** The DXF file gzipped, same name: what is stored and what is sent to the engine. */
+export async function gzipFile(file: File): Promise<File> {
+  const stream = file.stream().pipeThrough(new CompressionStream("gzip"));
+  return new File([await new Response(stream).blob()], file.name, { type: "application/gzip" });
 }
 
 async function gunzip(blob: Blob): Promise<string> {
@@ -62,7 +69,7 @@ export async function saveDrawing(file: File, fileKey: string, report: Report): 
   const db = supabase();
   const storage = db.storage.from(BUCKET);
   const [dxf, json] = await Promise.all([
-    storage.upload(dxfPath(fileKey), file, { upsert: true, contentType: "application/dxf" }),
+    gzipFile(file).then((gz) => storage.upload(dxfPath(fileKey), gz, { upsert: true, contentType: "application/gzip" })),
     gzip(JSON.stringify(report)).then((blob) =>
       storage.upload(reportPath(fileKey), blob, { upsert: true, contentType: "application/gzip" }),
     ),
@@ -99,7 +106,13 @@ export async function loadReport(d: SavedDrawing): Promise<Report> {
 
 /** The original DXF, fetched only when an export needs it. */
 export async function loadDxf(d: Pick<SavedDrawing, "name" | "fileKey">): Promise<File> {
-  const { data, error } = await supabase().storage.from(BUCKET).download(dxfPath(d.fileKey));
+  const storage = supabase().storage.from(BUCKET);
+  const gz = await storage.download(dxfPath(d.fileKey));
+  if (!gz.error) {
+    const stream = gz.data.stream().pipeThrough(new DecompressionStream("gzip"));
+    return new File([await new Response(stream).blob()], d.name, { type: "application/dxf" });
+  }
+  const { data, error } = await storage.download(oldDxfPath(d.fileKey));
   if (error) throw error;
   return new File([data], d.name, { type: "application/dxf" });
 }
