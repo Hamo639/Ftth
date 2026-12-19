@@ -143,3 +143,66 @@ def te_workbook(drawing, installs=None, xs=None) -> bytes:
 def build_te_excel(path, installs=None, xs=None) -> bytes:
     from .report import load_fixed
     return te_workbook(load_fixed(path), installs, xs)
+
+
+# ------------------------------------------------------------------------------------------------
+# The same plain look for the other simple sheets (cores, cores + cables, materials, summary):
+# blue header, "البيانات الخاصه ب X" band, centred values, light line under each row, total line.
+CORE_TEXT = {"done": "Done", "duct": "Done (ducts)", "in_progress": "In progress", "blocked": "Problem",
+             "no_cores": "No cores", "not_started": "Not started"}
+SOFT = {"green": "E2F5E9", "amber": "FFF2CC", "red": "FCE4E4", "blue": "DDEBF7", "violet": "EDE7F6"}
+CORE_FILL = {"done": "green", "duct": "blue", "in_progress": "amber", "blocked": "red", "no_cores": "violet"}
+
+
+def plain_sheet(ws, band, headers, widths, rows, total=None):
+    """rows: [{"v": [values], "shade": bool, "fill": {col: tone}, "bold": {cols}, "left": {cols}}]"""
+    ws.sheet_view.showGridLines = False
+    ws.sheet_view.zoomScale = 110
+    n = len(headers)
+    for i, w in enumerate(widths, start=1):
+        ws.column_dimensions[chr(64 + i)].width = w
+    for c, h in enumerate(headers, start=1):
+        cell = ws.cell(row=1, column=c, value=h)
+        cell.font = _font(True)
+        cell.fill = _fill(HEAD)
+        cell.border = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    cell = ws.cell(row=2, column=1, value=band)
+    for c in range(1, n + 1):
+        ws.cell(row=2, column=c).fill = _fill(HEAD)
+    cell.font = _font(True)
+    cell.alignment = Alignment(horizontal="center", vertical="center")
+    ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=n)
+    ws.row_dimensions[1].height = ws.row_dimensions[2].height = 26
+    ws.freeze_panes = "A3"
+    ws.print_title_rows = "1:2"
+    r = 2
+    for row in rows:
+        r += 1
+        for c, v in enumerate(row["v"], start=1):
+            cell = ws.cell(row=r, column=c, value=v)
+            cell.font = _font(bold=c in row.get("bold", ()))
+            cell.alignment = Alignment(horizontal="left" if c in row.get("left", ()) else "center", vertical="center",
+                                       wrap_text=c in row.get("left", ()), indent=1 if c in row.get("left", ()) else 0)
+            cell.border = Border(bottom=LINE)
+            tone = row.get("fill", {}).get(c)
+            if tone:
+                cell.fill = _fill(SOFT[tone])
+            elif row.get("shade"):
+                cell.fill = _fill(GROUP)
+            if isinstance(v, float) and 0 < v <= 1 and c in row.get("pct", ()):
+                cell.number_format = "0%"
+        ws.row_dimensions[r].height = 22
+    if total:
+        r += 1
+        for c, v in total.items():
+            cell = ws.cell(row=r, column=c, value=v)
+            cell.font = _font(True)
+            cell.fill = _fill(HEAD)
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+            cell.border = Border(top=THIN, bottom=THIN)
+        ws.row_dimensions[r].height = 24
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True

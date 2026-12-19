@@ -1055,14 +1055,107 @@ function overviewSheet(kind, xs) {
   return pg.sheet();
 }
 
+// ---------- simple sheets: the plain look of the team's X17_TE sheet ----------
+const SOFT = { green: "E2F5E9", amber: "FFF2CC", red: "FCE4E4", blue: "DDEBF7", violet: "EDE7F6" };
+const CORE_FILL = { done: "green", duct: "blue", in_progress: "amber", blocked: "red", no_cores: "violet" };
+function plainSheet(name, band, headers, widths, rows, total) {
+  const n = headers.length, edge = "thin:9DB3D3";
+  const out = [headers.map((h) => [h, { f: { b: 1 }, bg: "BDD6EE", bd: { l: edge, r: edge, t: edge, b: edge }, h: "center", wrap: 1 }]),
+    headers.map((_, i) => [i ? "" : band, { f: { b: 1 }, bg: "BDD6EE", h: "center" }])];
+  const heights = { 1: 26, 2: 26 };
+  for (const row of rows) {
+    out.push(row.v.map((v, i) => { const c = i + 1, tone = (row.fill || {})[c], left = (row.left || []).includes(c);
+      return [v ?? "", { f: { b: (row.bold || []).includes(c) ? 1 : 0 }, bg: tone ? SOFT[tone] : row.shade ? "F3F7FC" : undefined, bd: { b: "thin:E5E7EB" },
+        h: left ? "left" : "center", ind: left ? 1 : 0, wrap: left ? 1 : 0 }]; }));
+    heights[out.length] = 22;
+  }
+  if (total) { const r = headers.map((_, i) => (total[i + 1] != null ? [total[i + 1], { f: { b: 1 }, bg: "BDD6EE", bd: { t: edge, b: edge }, h: "center" }] : null)); out.push(r); heights[out.length] = 24; }
+  return { name, rows: out, widths, freeze: 2, filter: false, merges: [`A2:${colL(n - 1)}2`], heights, grid: false };
+}
+const arNotes = (i) => [i.s === "problem" ? "البوكس فيه مشكلة" : "", i.c === "problem" ? "الكابل فيه مشكلة" : "", i.n || ""].filter(Boolean).join(" · ");
+function hubRows(x) {
+  let hub = null, k = -1;
+  return DV.filter((d) => installable(d) && d.xb === x).sort(byNet).map((d) => { const h = (/^H\d+/i.exec(d.n) || [d.n])[0]; if (h !== hub) { hub = h; k++; } return [h, d, k % 2 === 1]; });
+}
+function plainCables(x) {
+  const rows = hubRows(x).map(([h, d, shade]) => {
+    const i = S.i[d.key] || {}, dl = design(d), act = actualOf(d), fill = {};
+    if (act != null && dl != null && act !== dl) fill[7] = "amber";
+    if (i.s === "problem" || i.c === "problem") fill[8] = "red";
+    return { v: [h, d.n, (byH.get(d.bl) || {}).id || "", d.fl || "", teType(d.kind || ROLE[d.k], d.ports), dl ?? "", act ?? "", arNotes(i)], shade, fill, left: [8], bold: d.n === h ? [2] : [] };
+  });
+  const t = xData(x);
+  return plainSheet(x, `البيانات الخاصه ب ${x}`, ["HUB", "FAT Name", "building id", "Design no. of floors", "FAT Type AS dis", "design cables", "actual cables", "Notes"],
+    [7, 12, 15, 12, 36, 12, 12, 40], rows, { 5: "Total", 6: Math.round(t.designM), 7: Math.round(hubRows(x).reduce((n, [, d]) => n + (actualOf(d) || 0), 0)) });
+}
+function plainCores(x) {
+  const t = xData(x);
+  const rows = t.bl.map((b) => { const e = S.b[b.id] || {}, s = statusOf(b.id);
+    return { v: [b.id, b.name || "", b.fl || "", (CORE_EN[s] || [s])[0], ["done", "duct"].includes(s) ? e.c ?? "" : "", ownBoxes(b).length || "", e.n || ""], fill: CORE_FILL[s] ? { 4: CORE_FILL[s] } : {}, left: [7], bold: [1] }; });
+  return plainSheet(x, `البيانات الخاصه ب ${x}`, ["building id", "Name", "no. of floors", "Status", "Cores", "Boxes", "Notes"], [15, 18, 12, 15, 10, 9, 36], rows,
+    { 3: "Total", 4: `${t.coresDone} / ${t.needCores} done`, 5: t.cores });
+}
+function plainCombined(x) {
+  const owner = new Map(); B.filter((b) => b.xb === x).forEach((b) => ownBoxes(b).forEach((d) => owner.set(d.key, b)));
+  const rows = hubRows(x).map(([h, d, shade]) => {
+    const i = S.i[d.key] || {}, dl = design(d), act = actualOf(d), b = owner.get(d.key), s = b ? statusOf(b.id) : null, fill = {};
+    if (act != null && dl != null && act !== dl) fill[7] = "amber";
+    if (s && CORE_FILL[s]) fill[8] = CORE_FILL[s];
+    if (i.s === "problem" || i.c === "problem") fill[10] = "red";
+    return { v: [h, d.n, (byH.get(d.bl) || {}).id || "", d.fl || "", teType(d.kind || ROLE[d.k], d.ports), dl ?? "", act ?? "", b ? (CORE_EN[s] || [s])[0] : "",
+      b && ["done", "duct"].includes(s) ? (S.b[b.id] || {}).c ?? "" : "", arNotes(i)], shade, fill, left: [10], bold: d.n === h ? [2] : [] };
+  });
+  const t = xData(x);
+  return plainSheet(x, `البيانات الخاصه ب ${x}`, ["HUB", "FAT Name", "building id", "Design no. of floors", "FAT Type AS dis", "design cables", "actual cables", "building cores", "cores", "Notes"],
+    [7, 12, 15, 12, 36, 12, 12, 14, 8, 34], rows, { 5: "Total", 6: Math.round(t.designM), 7: Math.round(hubRows(x).reduce((n, [, d]) => n + (actualOf(d) || 0), 0)) });
+}
+function matLines(x) {
+  const t = xData(x), mat = new Map(), add = (k, grp, done, bad, order) => { const m = mat.get(k) || { grp, need: 0, done: 0, bad: 0, order }; m.need++; m.done += done; m.bad += bad; mat.set(k, m); };
+  const BO = { H: 0, C: 1, F: 2 };
+  for (const d of t.bx) {
+    const i = S.i[d.key] || {}, kind = d.kind || ROLE[d.k];
+    add(d.k === "H" ? "Hub box (4 port)" : d.k === "C" ? `Closure ${kind.replace(/^closure\s*/i, "")}` : `FAT ${d.ports || 8} port · ${kind}`, "Box", i.s === "installed", i.s === "problem", [0, BO[d.k] ?? 3, kind]);
+    const dl = design(d); if (dl) add(`${d.k === "H" ? "QLC 4-core" : "Single-core"} FastConnect cable  ·  ${dl} m`, "Cable", i.c === "installed", i.c === "problem", [1, d.k === "H" ? 0 : 1, dl]);
+  }
+  const keys = [...mat.keys()].sort((a, b) => { const p = mat.get(a).order, q = mat.get(b).order; for (let k = 0; k < 3; k++) if (p[k] !== q[k]) return p[k] < q[k] ? -1 : 1; return 0; });
+  return keys.map((k) => [k, mat.get(k)]);
+}
+function plainMaterials(x) {
+  const lines = matLines(x);
+  const rows = lines.map(([k, m]) => { const left = Math.max(m.need - m.done, 0), w = m.grp === "Cable" ? "cable" : k.startsWith("Hub") ? "hub" : k.startsWith("Closure") ? "closure" : "box";
+    const pl = left > 1 ? w + (w === "box" ? "es" : "s") : w, st = !left ? ["Complete", "green"] : m.done ? [`${left} ${pl} missing`, "amber"] : ["Not started", null];
+    return { v: [k, m.need, m.done, left || "", st[0]], fill: st[1] ? { 5: st[1] } : {}, left: [1] }; });
+  const need = lines.reduce((n, [, m]) => n + m.need, 0), done = lines.reduce((n, [, m]) => n + m.done, 0);
+  return plainSheet(x, `البيانات الخاصه ب ${x}`, ["Item", "Required", "Installed", "Missing", "Status"], [44, 12, 12, 12, 22], rows, { 1: "Total", 2: need, 3: done, 4: need - done });
+}
+function plainSummary(kind, xs) {
+  const all = xs.map((x) => [x, xData(x)]), S2 = (k) => all.reduce((n, [, t]) => n + t[k], 0), red = (v) => (v ? { [v.length]: "red" } : {});
+  if (kind === "materials") {
+    const rows = xs.map((x) => { const l = matLines(x), n = l.reduce((a, [, m]) => a + m.need, 0), d = l.reduce((a, [, m]) => a + m.done, 0);
+      return { v: [x, n, d, n - d || "", `${pct(d, n)}%`], bold: [1], fill: d ? { 5: d >= n ? "green" : "amber" } : {} }; });
+    return plainSheet("Summary", "كل الـ X", ["X", "Required", "Installed", "Missing", "Done"], [10, 12, 12, 12, 10], rows);
+  }
+  const rows = all.map(([x, t]) => { const p = t.boxProblems + t.blocked;
+    const v = kind === "cores" ? [x, t.buildings, `${t.coresDone} / ${t.needCores}`, t.cores, t.blocked || ""]
+      : kind === "cables" ? [x, t.boxes, t.boxIn, t.cableIn, Math.round(t.designM), Math.round(t.actual), t.boxProblems || ""]
+      : [x, t.buildings, `${t.coresDone} / ${t.needCores}`, t.cores, `${t.boxIn} / ${t.boxes}`, `${t.cableIn} / ${t.boxes}`, Math.round(t.designM), Math.round(t.actual), p || ""];
+    return { v, bold: [1], fill: v[v.length - 1] ? { [v.length]: "red" } : {} }; });
+  if (kind === "cores") return plainSheet("Summary", "كل الـ X", ["X", "Buildings", "Cores done", "Cores", "Problems"], [10, 12, 14, 10, 11], rows, { 1: "Total", 2: S2("buildings"), 4: S2("cores") });
+  if (kind === "cables") return plainSheet("Summary", "كل الـ X", ["X", "Boxes", "Boxes installed", "Cables installed", "design cables", "actual cables", "Problems"], [10, 10, 14, 14, 13, 13, 11], rows,
+    { 1: "Total", 2: S2("boxes"), 3: S2("boxIn"), 4: S2("cableIn"), 5: Math.round(S2("designM")), 6: Math.round(S2("actual")) });
+  return plainSheet("Summary", "كل الـ X", ["X", "Buildings", "Cores done", "Cores", "Boxes", "Cables", "design cables", "actual cables", "Problems"], [10, 11, 13, 9, 12, 12, 13, 13, 11], rows,
+    { 1: "Total", 2: S2("buildings"), 4: S2("cores"), 7: Math.round(S2("designM")), 8: Math.round(S2("actual")), 9: S2("boxProblems") + S2("blocked") || "" });
+}
+
 const SHEET_NAME = { cores: "Cores", cables: "Cables", combined: "Cores_Cables", materials: "Materials" };
 function exportSheet(kind, style) {
   try {
     const xs = onlyX ? [onlyX] : ALLX();
     if (!xs.length) { toast("مفيش X في الرسمة"); return; }
     const detailed = style === "detailed", make = { cores: coresSheet, cables: cablesSheet, combined: combinedSheet, materials: materialsSheet }[kind];
-    const sheets = xs.length > 1 ? [overviewSheet(kind === "materials" ? "cables" : kind, xs)] : [];
-    for (const x of xs) sheets.push(make(x, detailed));
+    const plain = { cores: plainCores, cables: plainCables, combined: plainCombined, materials: plainMaterials }[kind];
+    const sheets = xs.length > 1 ? [detailed ? overviewSheet(kind === "materials" ? "cables" : kind, xs) : plainSummary(kind, xs)] : [];
+    for (const x of xs) sheets.push(detailed ? make(x, true) : plain(x));
     sheets.push(syncSheet(xs));
     const name = `${D.title.replace(/\.dxf$/i, "")}_${onlyX || "All_X"}_${SHEET_NAME[kind]}_${detailed ? "Detailed" : "Simple"}_${new Date().toISOString().slice(0, 10)}.xlsx`;
     saveFile(xlsx(sheets), name);

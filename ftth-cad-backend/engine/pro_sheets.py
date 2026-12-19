@@ -29,7 +29,7 @@ from openpyxl.utils import get_column_letter
 from .contractor_workbook import DONE, Contractor
 from .materials_workbook import _word, _x_order, collect
 from .pretest import FIBERS, PASS_MIN, fiber_plan
-from .te_sheet import te_type
+from .te_sheet import CORE_FILL, CORE_TEXT, plain_sheet, te_type, write_x
 
 FONT = "Calibri"
 INK, INK2, MUTED, FAINT = "0F172A", "334155", "64748B", "94A3B8"
@@ -636,6 +636,114 @@ def overview_sheet(ws, s: Site, kind, data=None):
                   pct(tot["cables_in"], tot["boxes"]), tot["design_m"], tot["actual_m"], probs or None, ""], kinds)
 
 
+# --------------------------------------------------------------------------------------------- simple
+# The simple sheets keep the look of the team's own X17_TE sheet: one plain table, blue header.
+def _hub_rows(s: Site, x):
+    """(hub, box, shade) in network order, every other hub shaded."""
+    out, hub, k = [], None, -1
+    for b in s.p.boxes.get(x, []):
+        h = (re.match(r"(H\d+)", b["name"]) or [b["name"]])[0]
+        if h != hub:
+            hub, k = h, k + 1
+        out.append((h, b, k % 2 == 1))
+    return out
+
+
+def _box_notes(b):
+    return " · ".join(filter(None, ["البوكس فيه مشكلة" if b["status"] == "problem" else "",
+                                    "الكابل فيه مشكلة" if b["cable"] == "problem" else "", b["note"]])) or None
+
+
+def simple_cores(ws, s: Site, x):
+    rows = []
+    for k, b in enumerate(s.p.buildings.get(x, [])):
+        notes = " · ".join(filter(None, [", ".join(s.c.issues(b["rmsid"])), b["note"]]))
+        rows.append({"v": [b["rmsid"], b["name"] or None, b["floors"] or None, CORE_TEXT.get(b["status"], b["status"]),
+                           b["cores"] if b["status"] in DONE else None, len(b["own"]) or None, notes or None],
+                     "fill": {4: CORE_FILL.get(b["status"])} if CORE_FILL.get(b["status"]) else {}, "left": {7}, "bold": {1}})
+    st = _stats(s, x)
+    plain_sheet(ws, f"البيانات الخاصه ب {x}", ["building id", "Name", "no. of floors", "Status", "Cores", "Boxes", "Notes"],
+                [15, 18, 12, 15, 10, 9, 36], rows, {3: "Total", 4: f"{st['cores_done']} / {st['need_cores']} done", 5: st["cores"]})
+
+
+def simple_combined(ws, s: Site, x, ports):
+    bld = {b["handle"]: b for b in s.p.buildings.get(x, [])}
+    rows = []
+    for h, b, shade in _hub_rows(s, x):
+        owner = bld.get(b["building_handle"]) if b["block"] == "FAT_8P" else None
+        act = _actual(b)
+        fill = {}
+        if act is not None and b["design"] is not None and act != b["design"]:
+            fill[7] = "amber"
+        if b["status"] == "problem" or b["cable"] == "problem":
+            fill[10] = "red"
+        if owner and CORE_FILL.get(owner["status"]):
+            fill[8] = CORE_FILL[owner["status"]]
+        rows.append({"v": [h, b["name"], b["building"], b["floor"], te_type(b["kind"], ports.get(b["key"])), b["design"], act,
+                           CORE_TEXT.get(owner["status"]) if owner else None,
+                           owner["cores"] if owner and owner["status"] in DONE else None, _box_notes(b)],
+                     "shade": shade, "fill": fill, "left": {10}, "bold": {2} if b["name"] == h else set()})
+    boxes = s.p.boxes.get(x, [])
+    plain_sheet(ws, f"البيانات الخاصه ب {x}",
+                ["HUB", "FAT Name", "building id", "Design no. of floors", "FAT Type AS dis", "design cables", "actual cables",
+                 "building cores", "cores", "Notes"],
+                [7, 12, 15, 12, 36, 12, 12, 14, 8, 34], rows,
+                {5: "Total", 6: sum(b["design"] or 0 for b in boxes), 7: sum(_actual(b) or 0 for b in boxes)})
+
+
+def simple_materials(ws, s: Site, x, data):
+    rows = []
+    for k, ln in enumerate(sorted((ln for ln in data["lines"].values() if ln["tracked"]), key=lambda ln: ln["order"])):
+        left = max(ln["need"] - ln["done"], 0)
+        word = {"كابل": "cable", "هاب": "hub", "كلوجر": "closure"}.get(_word(ln["item"]), "box")
+        plural = (word + ("es" if word == "box" else "s")) if left > 1 else word
+        status, tone = ("Complete", "green") if not left else (f"{left} {plural} missing", "amber") if ln["done"] else ("Not started", None)
+        rows.append({"v": [_item(ln["item"]), ln["need"], ln["done"], left or None, status], "fill": {5: tone} if tone else {}, "left": {1}})
+    tr = [ln for ln in data["lines"].values() if ln["tracked"]]
+    need, done = sum(ln["need"] for ln in tr), sum(ln["done"] for ln in tr)
+    plain_sheet(ws, f"البيانات الخاصه ب {x}", ["Item", "Required", "Installed", "Missing", "Status"], [44, 12, 12, 12, 22],
+                rows, {1: "Total", 2: need, 3: done, 4: need - done})
+
+
+def simple_summary(ws, s: Site, kind, data):
+    if kind == "materials":
+        rows = []
+        for x in s.labels:
+            tr = [ln for ln in data[x]["lines"].values() if ln["tracked"]]
+            n, d = sum(ln["need"] for ln in tr), sum(ln["done"] for ln in tr)
+            rows.append({"v": [x, n, d, n - d or None, f"{round(100 * pct(d, n))}%"], "bold": {1},
+                         "fill": {5: "green" if d >= n else "amber" if d else None} if d else {}})
+        plain_sheet(ws, "كل الـ X", ["X", "Required", "Installed", "Missing", "Done"], [10, 12, 12, 12, 10], rows)
+        return
+    rows, t = [], {k: 0 for k in ("buildings", "cores_done", "cores", "boxes", "boxes_in", "cables_in", "design_m", "actual_m")}
+    probs_all = 0
+    for x in s.labels:
+        r = s.c.row(x)
+        probs = r["problems"] + r["blocked"]
+        probs_all += probs
+        for k in t:
+            t[k] += r[k]
+        if kind == "cores":
+            v = [x, r["buildings"], f"{r['cores_done']} / {r['need_cores']}", r["cores"], r["blocked"] or None]
+        elif kind == "cables":
+            v = [x, r["boxes"], r["boxes_in"], r["cables_in"], r["design_m"], r["actual_m"], r["problems"] or None]
+        else:
+            v = [x, r["buildings"], f"{r['cores_done']} / {r['need_cores']}", r["cores"], f"{r['boxes_in']} / {r['boxes']}",
+                 f"{r['cables_in']} / {r['boxes']}", r["design_m"], r["actual_m"], probs or None]
+        rows.append({"v": v, "bold": {1}, "fill": {len(v): "red"} if v[-1] else {}})
+    if kind == "cores":
+        plain_sheet(ws, "كل الـ X", ["X", "Buildings", "Cores done", "Cores", "Problems"], [10, 12, 14, 10, 11], rows,
+                    {1: "Total", 2: t["buildings"], 4: t["cores"]})
+    elif kind == "cables":
+        plain_sheet(ws, "كل الـ X", ["X", "Boxes", "Boxes installed", "Cables installed", "design cables", "actual cables", "Problems"],
+                    [10, 10, 14, 14, 13, 13, 11], rows, {1: "Total", 2: t["boxes"], 3: t["boxes_in"], 4: t["cables_in"],
+                                                         5: t["design_m"], 6: t["actual_m"]})
+    else:
+        plain_sheet(ws, "كل الـ X", ["X", "Buildings", "Cores done", "Cores", "Boxes", "Cables", "design cables", "actual cables", "Problems"],
+                    [10, 11, 13, 9, 12, 12, 13, 13, 11], rows, {1: "Total", 2: t["buildings"], 4: t["cores"],
+                                                               7: t["design_m"], 8: t["actual_m"], 9: probs_all or None})
+
+
 # --------------------------------------------------------------------------------------------- workbook
 KINDS = ("cores", "cables", "combined", "materials")
 
@@ -655,6 +763,27 @@ def pro_workbook(drawing, kind, style="simple", cores=None, installs=None, prete
     detailed = style == "detailed"
     wb = Workbook()
     first = True
+    ports = {f"{d.xbox}/{d.name}": d.attribs.get("PORTNUMS") for d in drawing.devices}
+    if not detailed:   # the plain look of the team's sheet
+        if len(labels) > 1:
+            simple_summary(wb.active, s, kind, data)
+            wb.active.title = "Summary"
+            first = False
+        for x in labels:
+            ws = wb.active if first else wb.create_sheet()
+            first = False
+            ws.title = x[:31]
+            if kind == "cables":
+                write_x(ws, s.p, x, ports)
+            elif kind == "cores":
+                simple_cores(ws, s, x)
+            elif kind == "combined":
+                simple_combined(ws, s, x, ports)
+            else:
+                simple_materials(ws, s, x, data[x])
+        out = BytesIO()
+        wb.save(out)
+        return out.getvalue()
     if len(labels) > 1:
         overview_sheet(wb.active, s, kind, data)
         wb.active.title = "Overview"
