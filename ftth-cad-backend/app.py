@@ -19,6 +19,7 @@ from engine.contractor_workbook import build_contractor_excel
 from engine.materials_workbook import build_materials_excel
 from engine.simple_workbook import build_simple_materials
 from engine.te_sheet import build_te_excel
+from engine.pro_sheets import KINDS, build_pro_excel
 from engine.field_import import NotFieldExcel, read_field_excel
 from engine.cores_workbook import build_cores_excel
 from engine.excel_export import build_excel
@@ -190,6 +191,29 @@ def export_progress(file: UploadFile = File(...), cores: str = Form("{}"), insta
         media_type=XLSX_MIME,
         headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"},
     )
+
+
+@app.post("/export-sheet")
+def export_sheet(file: UploadFile = File(...), kind: str = Form("combined"), style: str = Form("simple"),
+                 xbox: str = Form(""), cores: str = Form("{}"), installs: str = Form("{}"), pretest: str = Form("{}")):
+    """The site sheets: cores | cables | combined | materials, simple or detailed, one X or all."""
+    if kind not in KINDS:
+        raise HTTPException(status_code=400, detail=f"kind must be one of {', '.join(KINDS)}")
+    style = "detailed" if style == "detailed" else "simple"
+    typed, done, readings = _parse_cores(cores) or {}, _parse_installs(installs), _parse_pretest(pretest)
+    xs = [x.strip() for x in xbox.split(",") if x.strip()]
+
+    def build(path):
+        try:
+            return build_pro_excel(path, kind, style, typed, done, readings, xs, title=Path(file.filename).stem)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=f"{xbox or 'X'}: {e}") from e
+
+    data = run_on_dxf(read_upload(file), build)
+    label = {"cores": "Cores", "cables": "Cables", "combined": "Cores_Cables", "materials": "Materials"}[kind]
+    name = f"{Path(file.filename).stem}_{'_'.join(xs) or 'All_X'}_{label}_{style.title()}.xlsx"
+    return Response(content=data, media_type=XLSX_MIME,
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
 
 
 @app.post("/export-materials")

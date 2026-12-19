@@ -143,3 +143,33 @@ def test_te_sheet_rows():
     b2 = next(r for r in rows if r[1] == "H1L1B2")
     assert b2[6] is None and "door locked" in b2[7]
     assert rows[-1][4:7] == ["Total", 60, 35]
+
+
+def test_pro_sheets_all_kinds():
+    from engine.pro_sheets import KINDS, pro_workbook
+    installs = {"X1/H1L1B1": {"status": "installed", "cableStatus": "installed", "cableActual": 35},
+                "X1/H1L1B2": {"status": "problem", "note": "door locked"}}
+    cores = {"A-1": {"status": "done", "cores": 6}}
+    for kind in KINDS:
+        for style in ("simple", "detailed"):
+            wb = openpyxl.load_workbook(BytesIO(pro_workbook(_drawing(), kind, style, cores, installs, {}, ["X1"], "t")))
+            ws = wb["X1"]
+            assert not ws.sheet_view.rightToLeft
+            text = " ".join(str(c.value) for r in ws.iter_rows() for c in r if c.value is not None)
+            assert "X1" in text
+            if kind == "cables":
+                assert "H1L1B1" in text and "35" in text and "door locked" in text
+            if kind == "cores":
+                assert "A-1" in text and "Done" in text
+
+
+def test_export_sheet_endpoint(generic_dxf):
+    client = TestClient(app)
+    with open(generic_dxf, "rb") as f:
+        r = client.post("/export-sheet", files={"file": ("g.dxf", f, "application/octet-stream")},
+                        data={"kind": "cables", "style": "detailed"})
+    assert r.status_code == 200, r.text
+    assert "_Cables_Detailed.xlsx" in r.headers["content-disposition"]
+    with open(generic_dxf, "rb") as f:
+        bad = client.post("/export-sheet", files={"file": ("g.dxf", f, "application/octet-stream")}, data={"kind": "nope"})
+    assert bad.status_code == 400

@@ -453,62 +453,57 @@ function zip(files) {
 }
 // styles: 1 header, 2 green, 3 red, 4 amber, 5 grey, 6 muted text, 7 bold
 function xlsx(sheets) {
-  // sheet: { name, rows, widths, hidden?, rtl?, freeze? (rows kept on top, default 1), filter? (default true),
-  //          merges?: ["A1:K1"], heights?: {row: pt} }. A cell is a value or [value, style].
+  // sheet: { name, rows, widths, hidden?, rtl?, grid? (default true), freeze? (rows on top, default 1), filter? (true | "B9:K40" | false),
+  //          merges?: ["B2:K2"], heights?: {row: pt}, bars?: ["F10:F30"], footer? }
+  // A cell is a value or [value, style]; a style is a number (the fixed ones below) or an object:
+  //   { f: {b, i, sz, c}, bg: "hex", bd: {t, b, l, r: "thin:E2E8F0"}, h: "left|center|right", v: "center|bottom", wrap, ind, nf: "int|pct" }
   const x = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const col = (i) => { let s = ""; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
-  // a cell style can also be an object: { f: {b, i, sz, c}, bg: "hex", line: "row" | "head" | "box", h: "center" | "right", wrap }
+  const FONTS = [{}, { b: 1, c: "FFFFFF" }, { c: "94A3B8" }, { b: 1 }, { b: 1, sz: 15, c: "1E3A8A" }, { i: 1, c: "64748B", sz: 10 }, { i: 1, c: "94A3B8" }];
+  const FILLS = ["D1FAE5", "FEE2E2", "FEF3C7", "F1F5F9", "1E3A8A", "E0ECFB", "334155", "DBEAFE"];   // fill ids 2..9
+  const thin = `${["left", "right", "top", "bottom"].map((e) => `<${e} style="thin"><color rgb="FFCBD5E1"/></${e}>`).join("")}`;
+  const BORDERS = ["<left/><right/><top/><bottom/>", thin];
+  // fixed styles (used by the pretest export and the sync sheet): font, fill, border, horizontal
+  const XF = [[0, 0, 0, ""], [1, 6, 1, "center"], [0, 2, 1, "center"], [0, 3, 1, "center"], [0, 4, 1, "center"], [0, 5, 1, "center"],
+    [2, 0, 1, "center"], [3, 0, 1, "center"]].map(([f, fi, b, h]) => ({ f, fi, b, h, v: "center", wrap: !!h }));
   const dyn = new Map();
-  const sid = (st) => { if (typeof st !== "object") return st; const k = JSON.stringify(st); if (!dyn.has(k)) dyn.set(k, { st, id: 18 + dyn.size }); return dyn.get(k).id; };
+  const sid = (st) => {
+    if (typeof st !== "object" || st === null) return st || 0;
+    const k = JSON.stringify(st); if (dyn.has(k)) return dyn.get(k);
+    const f = FONTS.length; FONTS.push(st.f || {});
+    let fi = 0; if (st.bg) { fi = FILLS.length + 2; FILLS.push(st.bg); }
+    let b = 0;
+    if (st.bd) {
+      const side = (e) => { const v = st.bd[e[0]]; if (!v) return `<${e}/>`; const [style, c] = v.split(":"); return `<${e} style="${style}"><color rgb="FF${c}"/></${e}>`; };
+      const xml = ["left", "right", "top", "bottom"].map(side).join("");
+      b = BORDERS.indexOf(xml); if (b < 0) { b = BORDERS.length; BORDERS.push(xml); }
+    }
+    const id = XF.length; XF.push({ f, fi, b, h: st.h || "", v: st.v || "center", wrap: !!st.wrap, ind: st.ind || 0, nf: st.nf === "int" ? 3 : st.nf === "pct" ? 9 : 0 });
+    dyn.set(k, id); return id;
+  };
   const sheetXml = (sh) => {
     const fz = sh.freeze ?? 1;
     const pane = fz ? `<pane ySplit="${fz}" topLeftCell="A${fz + 1}" activePane="bottomLeft" state="frozen"/>` : "";
-    const rows = sh.rows.map((row, r) => `<row r="${r + 1}"${sh.heights && sh.heights[r + 1] ? ` ht="${sh.heights[r + 1]}" customHeight="1"` : ""}>${row.map((cell, c) => {
+    const rows = sh.rows.map((row, r) => `<row r="${r + 1}"${sh.heights && sh.heights[r + 1] ? ` ht="${sh.heights[r + 1]}" customHeight="1"` : ""}>${(row || []).map((cell, c) => {
       if (cell == null) return ""; const [v, st1] = Array.isArray(cell) ? cell : [cell, 0]; const st0 = sid(st1); const ref = col(c) + (r + 1), st = st0 ? ` s="${st0}"` : "";
       if (v === "" || v == null) return st0 ? `<c r="${ref}"${st}/>` : "";
+      if (typeof v === "string" && v.startsWith("=")) return `<c r="${ref}"${st}><f>${x(v.slice(1))}</f></c>`;
       return typeof v === "number" ? `<c r="${ref}"${st}><v>${v}</v></c>` : `<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${x(v)}</t></is></c>`;
     }).join("")}</row>`).join("");
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"${sh.rtl ? ' rightToLeft="1"' : ""}${sh.rtl ? ' showGridLines="0"' : ""}>${pane}</sheetView></sheetViews><cols>${sh.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${rows}</sheetData>${sh.filter === false ? "" : `<autoFilter ref="A${fz || 1}:${col(sh.widths.length - 1)}${Math.max(sh.rows.length, (fz || 1) + 1)}"/>`}${sh.merges && sh.merges.length ? `<mergeCells count="${sh.merges.length}">${sh.merges.map((m) => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : ""}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+    const filter = sh.filter === false ? "" : `<autoFilter ref="${typeof sh.filter === "string" ? sh.filter : `A${fz || 1}:${col(sh.widths.length - 1)}${Math.max(sh.rows.length, (fz || 1) + 1)}`}"/>`;
+    const merges = sh.merges && sh.merges.length ? `<mergeCells count="${sh.merges.length}">${sh.merges.map((m) => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : "";
+    const bars = (sh.bars || []).map((ref, k) => `<conditionalFormatting sqref="${ref}"><cfRule type="dataBar" priority="${k + 1}"><dataBar><cfvo type="num" val="0"/><cfvo type="num" val="1"/><color rgb="FF60A5FA"/></dataBar></cfRule></conditionalFormatting>`).join("");
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"${sh.rtl ? ' rightToLeft="1"' : ""}${sh.grid === false || sh.rtl ? ' showGridLines="0"' : ""}>${pane}</sheetView></sheetViews><cols>${sh.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${rows}</sheetData>${filter}${merges}${bars}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>${sh.footer ? `<headerFooter><oddFooter>&amp;C&amp;9&amp;P / &amp;N</oddFooter></headerFooter>` : ""}</worksheet>`;
   };
+  const sheetFiles = sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s)]);   // first: collects the style objects
   const fill = (c) => `<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/><bgColor indexed="64"/></patternFill></fill>`;
   const font = (o) => `<font>${o.b ? "<b/>" : ""}${o.i ? "<i/>" : ""}<sz val="${o.sz || 11}"/>${o.c ? `<color rgb="FF${o.c}"/>` : ""}<name val="Calibri"/></font>`;
-  const FONTS = [{}, { b: 1, c: "FFFFFF" }, { c: "94A3B8" }, { b: 1 }, { b: 1, sz: 15, c: "1E3A8A" }, { i: 1, c: "64748B", sz: 10 }, { i: 1, c: "94A3B8" }];
-  const FILLS = ["D1FAE5", "FEE2E2", "FEF3C7", "F1F5F9", "1E3A8A", "E0ECFB", "334155", "DBEAFE"];   // fill ids 2..9
-  // style id -> [font, fill, border, horizontal]
-  const XF = [
-    [0, 0, 0, ""],        // 0 plain
-    [1, 6, 1, "center"],  // 1 header: white on navy
-    [0, 2, 1, "center"],  // 2 green
-    [0, 3, 1, "center"],  // 3 red
-    [0, 4, 1, "center"],  // 4 amber
-    [0, 5, 1, "center"],  // 5 grey
-    [2, 0, 1, "center"],  // 6 muted text
-    [3, 0, 1, "center"],  // 7 bold
-    [3, 7, 1, "right"],   // 8 building row, bold
-    [1, 8, 1, "right"],   // 9 dark band
-    [3, 9, 1, "center"],  // 10 total, bold on blue
-    [4, 0, 0, "right"],   // 11 title
-    [5, 0, 0, "right"],   // 12 note
-    [0, 7, 1, "center"],  // 13 building row
-    [0, 0, 1, "center"],  // 14 table cell
-    [0, 0, 1, "right"],   // 15 table text (notes)
-    [6, 0, 1, "center"],  // 16 assumed length: grey italic
-    [0, 7, 1, "right"],   // 17 building row text
-  ];
-  const sheetFiles = sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s)]);   // first: collects the style objects
-  const BORDERS = ["", `${["left", "right", "top", "bottom"].map((e) => `<${e} style="thin"><color rgb="FFCBD5E1"/></${e}>`).join("")}`,
-    `<left/><right/><top/><bottom style="thin"><color rgb="FFE2E8F0"/></bottom>`, `<left/><right/><top/><bottom style="medium"><color rgb="FFCBD5E1"/></bottom>`];
-  for (const { st } of dyn.values()) {
-    const fi = FONTS.length; FONTS.push(st.f || {});
-    let fl = 0; if (st.bg) { fl = FILLS.length + 2; FILLS.push(st.bg); }
-    XF.push([fi, fl, { box: 1, row: 2, head: 3 }[st.line] || 0, st.h || "center"]);
-  }
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <fonts count="${FONTS.length}">${FONTS.map(font).join("")}</fonts>
 <fills count="${FILLS.length + 2}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${FILLS.map(fill).join("")}</fills>
-<borders count="${BORDERS.length}">${BORDERS.map((b) => `<border>${b || "<left/><right/><top/><bottom/>"}<diagonal/></border>`).join("")}</borders>
+<borders count="${BORDERS.length}">${BORDERS.map((b) => `<border>${b}<diagonal/></border>`).join("")}</borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="${XF.length}">${XF.map(([f, fi, b, h]) => `<xf numFmtId="0" fontId="${f}" fillId="${fi}" borderId="${b}" xfId="0" applyFont="1" applyFill="1" applyBorder="1"${h ? ` applyAlignment="1"><alignment horizontal="${h}" vertical="center" wrapText="1"/></xf>` : "/>"}`).join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+<cellXfs count="${XF.length}">${XF.map((s) => `<xf numFmtId="${s.nf || 0}" fontId="${s.f}" fillId="${s.fi}" borderId="${s.b}" xfId="0" applyFont="1" applyFill="1" applyBorder="1"${s.nf ? ' applyNumberFormat="1"' : ""} applyAlignment="1"><alignment${s.h ? ` horizontal="${s.h}"` : ""} vertical="${s.v}"${s.wrap ? ' wrapText="1"' : ""}${s.ind ? ` indent="${s.ind}"` : ""}/></xf>`).join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   const files = [
     ["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`],
     ["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
@@ -519,6 +514,7 @@ function xlsx(sheets) {
   ];
   return zip(files);
 }
+
 // Rows the website reads back when this Excel is uploaded (Installation -> Upload field Excel).
 // Hidden sheet "_sync": one row per thing recorded on site, with the time it was recorded.
 function syncSheet(xs) {
@@ -529,199 +525,96 @@ function syncSheet(xs) {
   for (const x of xs) for (const [f, v] of Object.entries(S.p[x] || {})) if (v != null && v !== "") rows.push(["p", x, +f, +v, "", "", ""]);
   return { name: "_sync", hidden: true, rows, widths: [6, 22, 14, 12, 10, 30, 24] };
 }
-// ---------- the Excel of the site: one sheet per X with everything ----------
-// Same layout as the website's "X report": totals, building by building with its boxes under it,
-// open problems, pretest, and the X materials (needed / installed / missing). Plus the hidden _sync
-// sheet the website reads back.
+
+// ---------- the site sheets: same design as the website's (left to right, cards, one clean table) ----------
 const ALLX = () => [...new Set(DV.filter(installable).map((d) => d.xb).concat(B.map((b) => b.xb)))].filter((x) => /^X\d+$/.test(x))
   .sort((a, b) => parseInt(a.slice(1)) - parseInt(b.slice(1)));
-const CORE_STYLE = { done: 2, duct: 13, no_cores: 5, blocked: 3, in_progress: 4 };
-const IN_AR = { installed: ["اتركب", 2], problem: ["مشكلة", 3] }, inAr = (v) => IN_AR[v] || ["لسه", 5];
-const W11 = [17, 16, 14, 14, 9, 10, 10, 11, 11, 9, 44];
+const XC = { INK: "0F172A", INK2: "334155", MUTED: "64748B", FAINT: "94A3B8", HEAD: "1E293B", ACCENT: "2563EB", LINE: "E2E8F0", ZEBRA: "F8FAFC", GROUP: "EEF4FF", CARD: "F8FAFC" };
+const TN = { green: ["DCFCE7", "166534", "16A34A"], amber: ["FEF3C7", "92400E", "F59E0B"], red: ["FEE2E2", "991B1B", "DC2626"],
+  grey: ["F1F5F9", "475569", "94A3B8"], blue: ["DBEAFE", "1E40AF", "2563EB"], violet: ["EDE9FE", "5B21B6", "7C3AED"] };
+const CORE_EN = { done: ["Done", "green"], duct: ["Done (ducts)", "blue"], in_progress: ["In progress", "amber"], blocked: ["Problem", "red"],
+  no_cores: ["No cores", "violet"], not_started: ["Not started", "grey"] };
+const INST_EN = { installed: ["Installed", "green"], problem: ["Problem", "red"] }, instEn = (v) => INST_EN[v] || ["Pending", "grey"];
+const ftone = (a, b) => (!b ? "grey" : a >= b ? "green" : a ? "amber" : "grey");
+const frac = (a, b) => (b ? Math.round((a / b) * 10000) / 10000 : 0);
+const fmtN = (n) => Math.round(n || 0).toLocaleString("en-US");
+const colL = (i) => { let s = ""; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
 
-function xStats(x) {
-  const bl = B.filter((b) => b.xb === x), bx = DV.filter((d) => installable(d) && d.xb === x);
-  const done = bl.filter((b) => ["done", "duct"].includes(statusOf(b.id)));
-  const noC = bl.filter((b) => statusOf(b.id) === "no_cores").length;
-  const cabled = bx.filter((d) => (S.i[d.key] || {}).c === "installed");
-  const used = (d) => { const a = (S.i[d.key] || {}).a; return a != null ? +a : design(d) || 0; };
-  const ps = PT[x] ? ptSum(x) : null;
-  return {
-    bl, bx, buildings: bl.length, coresDone: done.length, needCores: bl.length - noC, cores: done.reduce((n, b) => n + ((S.b[b.id] || {}).c || 0), 0),
-    boxes: bx.length, boxIn: bx.filter((d) => (S.i[d.key] || {}).s === "installed").length, cableIn: cabled.length,
-    designDone: cabled.reduce((n, d) => n + (design(d) || 0), 0), actual: cabled.reduce((n, d) => n + used(d), 0),
-    left: bx.reduce((n, d) => n + (design(d) || 0), 0) - cabled.reduce((n, d) => n + (design(d) || 0), 0),
-    problems: bx.filter((d) => [(S.i[d.key] || {}).s, (S.i[d.key] || {}).c].includes("problem")).length + bl.filter((b) => statusOf(b.id) === "blocked").length,
-    pretest: ps ? ST[ps.st][0] : "—", ptStyle: ps ? { pass: 2, fail: 3, part: 4 }[ps.st] || 5 : 14,
-  };
-}
-const TOT_HEAD = ["X", "العماير", "الكور خلصت", "فتحات الكور", "البوكسات اتركبت", "الكابلات اتركبت", "متر الرسمة (للي اتركب)", "المتر الفعلي", "الفرق (م)", "المتبقي من الرسمة (م)", "مشاكل · Pretest"];
-const totRow = (x, t, st = 14) => [[x, st === 14 ? 7 : st], [t.buildings, st], [`${t.coresDone} / ${t.needCores}  (${pct(t.coresDone, t.needCores)}%)`, st], [t.cores, st],
-  [`${t.boxIn} / ${t.boxes}  (${pct(t.boxIn, t.boxes)}%)`, st], [`${t.cableIn} / ${t.boxes}  (${pct(t.cableIn, t.boxes)}%)`, st],
-  [Math.round(t.designDone), st], [Math.round(t.actual), st], [Math.round(t.actual - t.designDone), st], [Math.round(t.left), st],
-  [t.problems ? `${t.problems} مشكلة · Pretest ${t.pretest}` : `Pretest ${t.pretest}`, t.problems ? 3 : t.ptStyle ?? st]];
-
-function xSheet(x) {
-  const t = xStats(x), rows = [], merges = [], heights = {};
-  const band = (text, style = 9) => { rows.push([[text, style], ...Array(10).fill(["", style])]); merges.push(`A${rows.length}:K${rows.length}`); heights[rows.length] = 22; };
-  const head = (names) => { rows.push(names.map((n) => [n, 1])); heights[rows.length] = 32; };
-  rows.push([[`تقرير ${x} — الكور والبوكسات والكابلات والماتريال`, 11]]); merges.push("A1:K1"); heights[1] = 24;
-  rows.push([[`${D.title} · ${new Date().toISOString().slice(0, 10)} · من الموبايل`, 12]]); merges.push("A2:K2");
-  rows.push([]);
-  band("الملخص", 1); head(TOT_HEAD); rows.push(totRow(x, t)); rows.push([]);
-  head(["العمارة / البوكس", "الاسم / الدور", "النوع", "حالة الكور", "فتحات الكور", "البوكس", "الكابل", "كابل الرسمة (م)", "الكابل الفعلي (م)", "الفرق (م)", "ملاحظات / المشاكل"]);
-  band(`${x}  ·  ${t.buildings} عمارة  ·  الكور ${t.coresDone}/${t.needCores}  ·  بوكسات ${t.boxIn}/${t.boxes}  ·  كابلات ${t.cableIn}/${t.boxes}  ·  فعلي ${Math.round(t.actual)} م من ${Math.round(t.designDone)} م رسمة`);
-  const boxLine = (d) => {
-    const i = S.i[d.key] || {}, dl = design(d), assumed = i.c === "installed" && i.a == null;
-    const act = i.c === "installed" ? (i.a ?? dl) : i.a, diff = i.a != null && dl != null ? i.a - dl : null;
-    rows.push([["   " + d.n, 15], [d.fl || "", 15], [d.kind || ROLE[d.k], 14], ["", 14], ["", 14], inAr(i.s), inAr(i.c), [dl ?? "", 14],
-      [act ?? "", assumed ? 16 : 14], [diff || "", diff ? 4 : 14], [i.n || "", 15]]);
-  };
-  const first = (b) => ((boxesOf.get(b.h) || []).filter(installable).map((d) => d.n).sort((p, q) => p.localeCompare(q, "en", { numeric: true }))[0]) || "~";
-  const placed = new Set();
-  for (const b of [...t.bl].sort((p, q) => first(p).localeCompare(first(q), "en", { numeric: true }))) {
-    const own = (boxesOf.get(b.h) || []).filter(installable).sort((p, q) => p.n.localeCompare(q.n, "en", { numeric: true }));
-    own.forEach((d) => placed.add(d.key));
-    const e = S.b[b.id] || {}, st = statusOf(b.id), cab = own.filter((d) => (S.i[d.key] || {}).c === "installed");
-    const bin = own.filter((d) => (S.i[d.key] || {}).s === "installed").length;
-    const dsum = own.reduce((n, d) => n + (design(d) || 0), 0), used = cab.reduce((n, d) => n + ((S.i[d.key].a ?? design(d)) || 0), 0);
-    const dDone = cab.reduce((n, d) => n + (design(d) || 0), 0);
-    const part = (n) => (!own.length ? 13 : n === own.length ? 2 : n ? 4 : 13);
-    rows.push([[b.id, 8], [b.name || "", 17], [[b.fl ? b.fl + " أدوار" : "", b.users ? "PON " + b.users : ""].filter(Boolean).join(" · "), 13],
-      [SA[st] || st, CORE_STYLE[st] || 13], [["done", "duct"].includes(st) ? (e.c ?? "") : "", 8], [own.length ? `${bin} / ${own.length}` : "—", part(bin)],
-      [own.length ? `${cab.length} / ${own.length}` : "—", part(cab.length)], [dsum || "", 13], [used || "", 13], [cab.length ? used - dDone || "" : "", 13],
-      [[st === "blocked" ? "مشكلة" : "", e.n || ""].filter(Boolean).join(" · "), st === "blocked" ? 3 : 17]]);
-    own.forEach(boxLine);
+class XPage {
+  // column A is a margin; content starts at column B (index 1)
+  constructor(name, widths) { this.name = name; this.cw = widths; this.n = widths.length; this.rows = []; this.merges = []; this.heights = {}; this.bars = []; this.freeze = 0; this.filter = false; this.r = 1; }
+  put(r, c, v, st) { while (this.rows.length < r) this.rows.push([]); const row = this.rows[r - 1]; while (row.length < c + 1) row.push(null); row[c] = [v ?? "", st]; }
+  title(t, sub) {
+    this.heights[1] = 12; this.put(2, 1, t, { f: { b: 1, sz: 22, c: XC.INK }, v: "center" }); this.heights[2] = 36;
+    this.put(3, 1, sub, { f: { sz: 10, c: XC.MUTED } }); this.heights[3] = 18;
+    for (let i = 0; i < this.n; i++) this.put(4, 1 + i, "", { bd: { b: "medium:" + XC.ACCENT } });
+    this.heights[4] = 6; this.r = 6;
   }
-  const rest = t.bx.filter((d) => !placed.has(d.key));
-  if (rest.length) { band("هابات وكلوجرات وبوكسات برا العماير", 5); rest.forEach(boxLine); }
-
-  // open problems
-  const probs = [];
-  for (const b of t.bl) if (statusOf(b.id) === "blocked") probs.push([b.id, "عمارة", (S.b[b.id] || {}).n || "—"]);
-  for (const d of t.bx) { const i = S.i[d.key] || {}; if (i.s === "problem") probs.push([d.n, "بوكس", i.n || "—"]); if (i.c === "problem") probs.push([d.n, "كابل", i.n || "—"]); }
-  rows.push([]); band(`المشاكل المفتوحة (${probs.length})`, 9);
-  if (probs.length) { head(["العنصر", "النوع", "", "", "", "", "", "", "", "", "التفاصيل / السبب"]); for (const [a, k, n] of probs) rows.push([[a, 14], [k, 3], ...Array(8).fill(["", 14]), [n, 15]]); }
-  else rows.push([["مفيش مشاكل مفتوحة ✓", 7]]);
-
-  // pretest
-  if (PT[x] && Object.keys(S.p[x] || {}).length) {
-    rows.push([]); band(`Pretest  (ناجح = ${PASS_MIN} أو أكتر)`, 1); head(["Fiber", "Port · Hub", "Links", "القراءة", "النتيجة", "", "", "", "", "", ""]);
-    const need = required(x), r = S.p[x] || {};
-    for (let f = 1; f <= 24; f++) {
-      const v = r[f], pl = fplan(f); if (v == null && !need.includes(f)) continue;
-      const res = v == null ? ["لسه", 4] : v >= PASS_MIN ? ["Pass", 2] : ["Fail", 3];
-      rows.push([["F" + f, 14], [pl.port ? `P${pl.port} · H${pl.hub}` : "Spare", 14], [pl.links.replace("–", "-"), 14], [v ?? "", 14], res]);
+  cards(cards) {
+    const cum = []; let acc = 0; for (const w of this.cw) { acc += w; cum.push(acc); }
+    const spans = []; let start = 0;
+    cards.forEach((_, k) => {
+      let end = this.n - 1;
+      if (k < cards.length - 1) { const goal = (acc * (k + 1)) / cards.length; let best = start; for (let i = start; i <= this.n - (cards.length - k); i++) if (Math.abs(cum[i] - goal) < Math.abs(cum[best] - goal)) best = i; end = best; }
+      spans.push([start, end]); start = end + 1;
+    });
+    const r = this.r;
+    spans.forEach(([a, b], k) => {
+      const [label, value, cap, tone] = cards[k], accent = tone ? TN[tone][2] : XC.ACCENT;
+      for (let rr = r; rr < r + 3; rr++) {
+        for (let i = a; i <= b; i++) {
+          const st = { bg: XC.CARD, bd: { t: rr === r ? "thick:" + accent : "", l: i === a ? "thick:FFFFFF" : "", r: i === b ? "thick:FFFFFF" : "" }, h: "left", ind: 1,
+            f: rr === r ? { b: 1, sz: 9, c: XC.MUTED } : rr === r + 1 ? { b: 1, sz: 20, c: XC.INK } : { sz: 10, c: tone ? TN[tone][1] : XC.MUTED } };
+          this.put(rr, 1 + i, i === a ? [label, value, cap][rr - r] : "", st);
+        }
+        if (b > a) this.merges.push(`${colL(1 + a)}${rr}:${colL(1 + b)}${rr}`);
+      }
+    });
+    this.heights[r] = 22; this.heights[r + 1] = 34; this.heights[r + 2] = 22; this.r = r + 4;
+  }
+  section(t, sub = "") {
+    this.put(this.r, 1, t, { f: { b: 1, sz: 13, c: XC.INK }, v: "bottom" });
+    if (sub && this.n > 4) { this.put(this.r, 4, sub, { f: { sz: 10, c: XC.MUTED }, h: "right", v: "bottom" }); this.merges.push(`${colL(4)}${this.r}:${colL(this.n)}${this.r}`); }
+    this.heights[this.r] = 26; this.r++;
+  }
+  note(t) { this.put(this.r, 1, t, { f: { i: 1, sz: 9, c: XC.MUTED } }); this.r++; }
+  table(headers, rows, kinds, opt = {}) {
+    const hr = this.r, left = (k) => k === "text" || k === "wrap", right = (k) => k === "num" || k === "m";
+    headers.forEach((h, i) => this.put(hr, 1 + i, h, { f: { b: 1, sz: 10, c: "FFFFFF" }, bg: XC.HEAD, h: left(kinds[i]) ? "left" : "center", wrap: 1, ind: left(kinds[i]) ? 1 : 0 }));
+    this.heights[hr] = 32;
+    let r = hr, stripe = 0;
+    for (const row of rows) {
+      r++;
+      if (row && row.group != null) {
+        stripe = 0;
+        headers.forEach((_, i) => this.put(r, 1 + i, i ? "" : row.group, { bg: XC.GROUP, bd: { b: "thin:C7D2FE" }, f: { b: 1, sz: 11, c: "1E3A8A" }, h: "left", ind: 1 }));
+        this.merges.push(`B${r}:${colL(headers.length)}${r}`); this.heights[r] = 24; continue;
+      }
+      stripe++;
+      row.forEach((cell, i) => {
+        const sp = cell && typeof cell === "object" && !Array.isArray(cell) ? cell : { v: cell }, k = kinds[i];
+        const st = { bd: { b: "thin:" + XC.LINE }, h: left(k) ? "left" : right(k) ? "right" : "center", wrap: k === "wrap" ? 1 : 0, ind: left(k) || right(k) ? 1 : 0,
+          nf: k === "pct" ? "pct" : right(k) ? "int" : undefined };
+        if (sp.tone) { st.bg = TN[sp.tone][0]; st.f = { b: 1, sz: 10, c: TN[sp.tone][1] }; }
+        else { if (stripe % 2 === 0) st.bg = XC.ZEBRA; st.f = { b: sp.bold ? 1 : 0, i: sp.muted ? 1 : 0, sz: 10.5, c: sp.muted ? XC.FAINT : k === "wrap" ? XC.INK2 : XC.INK }; }
+        this.put(r, 1 + i, sp.v === 0 && sp.blank0 ? "" : sp.v, st);
+      });
+      this.heights[r] = 21;
     }
+    const last = Math.max(r, hr + 1);
+    (opt.bars || []).forEach((i) => this.bars.push(`${colL(1 + i)}${hr + 1}:${colL(1 + i)}${last}`));
+    if (opt.freeze !== false) { this.freeze = hr; this.filter = `B${hr}:${colL(headers.length)}${last}`; }
+    this.r = r + 2; this.lastKinds = kinds; return [hr, r];
   }
-
-  // materials of this X
-  const mat = new Map(), add = (k, done, bad) => { const m = mat.get(k) || { need: 0, done: 0, bad: 0 }; m.need++; m.done += done; m.bad += bad; mat.set(k, m); };
-  for (const d of t.bx) {
-    const i = S.i[d.key] || {};
-    add("📦 " + (d.kind || ROLE[d.k]), i.s === "installed", i.s === "problem");
-    const dl = design(d); if (dl) add(`🔌 كابل ${d.k === "H" ? "QLC 4 core" : "Single-core"} · ${dl} م`, i.c === "installed", i.c === "problem");
+  total(values, kinds) {
+    const r = this.r - 1;
+    values.forEach((v, i) => { const k = kinds[i]; this.put(r, 1 + i, v, { f: { b: 1, sz: 10.5, c: XC.INK }, bg: "E2E8F0", bd: { t: "thin:94A3B8" },
+      h: k === "num" || k === "m" ? "right" : k === "text" || k === "wrap" ? "left" : "center", ind: ["num", "m", "text"].includes(k) ? 1 : 0, nf: k === "pct" ? "pct" : k === "num" || k === "m" ? "int" : undefined }); });
+    this.heights[r] = 22; this.r = r + 2;
   }
-  rows.push([]); band("الماتريال — المطلوب من الرسمة واللي اتركب والناقص", 1);
-  head(["الصنف", "", "المطلوب", "اتركب", "مشاكل", "الباقي", "الإنجاز", "الحالة", "", "", ""]);
-  const keys = [...mat.keys()].sort((a, b) => a.localeCompare(b, "ar", { numeric: true }));
-  for (const k of keys) {
-    const m = mat.get(k), left = m.need - m.done, word = k.startsWith("🔌") ? "كابل" : "بوكس";
-    const st = left <= 0 ? ["تم ✓", 2] : m.done ? [`ناقص ${left} ${word}`, 4] : [`لسه (${m.need} ${word})`, 5];
-    rows.push([[k, 15], ["", 15], [m.need, 7], [m.done, 14], [m.bad || "", m.bad ? 3 : 14], [left, 14], [`${pct(m.done, m.need)}%`, 14], st]);
-    merges.push(`A${rows.length}:B${rows.length}`);
-  }
-  rows.push([]); rows.push([["المتر الفعلي = الطول اللي اتكتب في الموقع؛ الكابل اللي اتعلّم «اتركب» من غير طول بيتحسب بطول الرسمة (رمادي).", 12]]); merges.push(`A${rows.length}:K${rows.length}`);
-  return { name: x, rows, widths: W11, rtl: true, freeze: 0, filter: false, merges, heights };
+  sheet() { return { name: this.name, rows: this.rows, widths: [2.5, ...this.cw], freeze: this.freeze, filter: this.filter || false, merges: this.merges, heights: this.heights, bars: this.bars, grid: false, footer: true }; }
 }
 
-// ---------- easy-to-read version: big numbers, a row per building, soft colours ----------
-const TONE = { green: ["DCFCE7", "166534"], amber: ["FEF3C7", "92400E"], red: ["FEE2E2", "991B1B"], grey: ["F1F5F9", "475569"],
-  blue: ["DBEAFE", "1E40AF"], violet: ["EDE9FE", "5B21B6"], none: ["F8FAFC", "1E3A8A"] };
-const CORE_TONE = { done: ["خلصت ✓", "green"], duct: ["خلصت بمواسير ✓", "blue"], in_progress: ["شغالة", "amber"], blocked: ["مشكلة", "red"],
-  no_cores: ["لا يتم فتح كور", "violet"], not_started: ["لسه", "grey"] };
-const fracTone = (a, b) => (!b ? null : a >= b ? "green" : a ? "amber" : "grey");
-const SS = {
-  title: { f: { b: 1, sz: 20, c: "1E3A8A" }, h: "right" }, sub: { f: { sz: 11, c: "94A3B8" }, h: "right" },
-  note: { f: { sz: 11, c: "475569" }, h: "right" },
-  head: { f: { b: 1, sz: 12, c: "475569" }, bg: "EEF2F7", line: "head" },
-  cell: (stripe, opt = {}) => ({ f: { sz: 12, c: opt.muted ? "475569" : "1F2937", b: opt.b ? 1 : 0 }, bg: stripe ? "F8FAFC" : undefined, line: "row", h: opt.right ? "right" : "center" }),
-  tone: (t, sz = 12) => ({ f: { b: 1, sz, c: TONE[t][1] }, bg: TONE[t][0], line: sz === 12 ? "row" : undefined }),
-  cardLabel: (t) => ({ f: { b: 1, sz: 11, c: "475569" }, bg: TONE[t][0] }),
-  cardSub: (t) => ({ f: { sz: 11, c: "475569" }, bg: TONE[t][0] }),
-};
-function simpleCards(rows, merges, heights, cards) {
-  const r0 = rows.length;
-  const line = (k) => cards.flatMap(([label, value, sub, tone]) => { const t = tone || "none";
-    const c = k === 0 ? [label, SS.cardLabel(t)] : k === 1 ? [value, SS.tone(t, 22)] : [sub, SS.cardSub(t)]; return [c, ["", c[1]]]; });
-  for (let k = 0; k < 3; k++) rows.push(line(k));
-  cards.forEach((_, i) => { for (let k = 0; k < 3; k++) { const a = String.fromCharCode(65 + 2 * i), b = String.fromCharCode(66 + 2 * i); merges.push(`${a}${r0 + k + 1}:${b}${r0 + k + 1}`); } });
-  heights[r0 + 1] = 22; heights[r0 + 2] = 36; heights[r0 + 3] = 22;
-}
-function simpleXSheet(x) {
-  const t = xStats(x), rows = [], merges = [], heights = {}, W = [18, 10, 18, 10, 12, 12, 13, 46];
-  rows.push([[`${x} — ملخص الشغل`, SS.title]]); merges.push("A1:H1"); heights[1] = 34;
-  rows.push([[`${D.title} · ${new Date().toISOString().slice(0, 10)} · من الموبايل`, SS.sub]]); merges.push("A2:H2");
-  rows.push([]);
-  simpleCards(rows, merges, heights, [
-    ["الكور", `${t.coresDone} / ${t.needCores}`, `${pct(t.coresDone, t.needCores)}% · ${t.cores} فتحة`, fracTone(t.coresDone, t.needCores)],
-    ["البوكسات", `${t.boxIn} / ${t.boxes}`, `${pct(t.boxIn, t.boxes)}%`, fracTone(t.boxIn, t.boxes)],
-    ["الكابلات", `${t.cableIn} / ${t.boxes}`, `${Math.round(t.actual)} م فعلي`, fracTone(t.cableIn, t.boxes)],
-    ["المشاكل", t.problems, `Pretest: ${t.pretest}`, t.problems ? "red" : "green"],
-  ]);
-  rows.push([[`متر الكابل: ${Math.round(t.actual)} م فعلي من ${Math.round(t.designDone)} م في الرسمة للي اتركب · المتبقي من الرسمة ${Math.round(t.left)} م`, SS.note]]);
-  merges.push(`A${rows.length}:H${rows.length}`);
-  rows.push([]);
-  rows.push(["العمارة", "الأدوار", "الكور", "فتحات الكور", "البوكسات", "الكابلات", "متر الكابل الفعلي", "ملاحظات"].map((n) => [n, SS.head])); heights[rows.length] = 30;
-  const freeze = rows.length;
-  const first = (b) => ((boxesOf.get(b.h) || []).filter(installable).map((d) => d.n).sort((p, q) => p.localeCompare(q, "en", { numeric: true }))[0]) || "~";
-  [...t.bl].sort((p, q) => first(p).localeCompare(first(q), "en", { numeric: true })).forEach((b, k) => {
-    const own = (boxesOf.get(b.h) || []).filter(installable), e = S.b[b.id] || {}, st = statusOf(b.id);
-    const bin = own.filter((d) => (S.i[d.key] || {}).s === "installed").length, cab = own.filter((d) => (S.i[d.key] || {}).c === "installed");
-    const used = cab.reduce((n, d) => n + ((S.i[d.key].a ?? design(d)) || 0), 0);
-    const bad = own.filter((d) => [(S.i[d.key] || {}).s, (S.i[d.key] || {}).c].includes("problem"));
-    const notes = [e.n || "", ...bad.map((d) => `${d.n}: مشكلة${S.i[d.key].n ? " (" + S.i[d.key].n + ")" : ""}`)].filter(Boolean).join(" · ");
-    const z = k % 2 === 1, [ct, tn] = CORE_TONE[st] || [st, "grey"], ft = (n) => (own.length ? SS.tone(fracTone(n, own.length)) : SS.cell(z));
-    rows.push([[b.id, SS.cell(z, { b: 1 })], [b.fl || "", SS.cell(z)], [ct, SS.tone(tn)], [["done", "duct"].includes(st) ? (e.c ?? "") : "", SS.cell(z)],
-      [own.length ? `${bin} / ${own.length}` : "—", ft(bin)], [own.length ? `${cab.length} / ${own.length}` : "—", ft(cab.length)],
-      [used || "", SS.cell(z)], [notes, st === "blocked" || bad.length ? SS.tone("red") : SS.cell(z, { right: 1, muted: 1 })]]);
-    heights[rows.length] = 24;
-  });
-  // materials of this X, short
-  const mat = new Map(), add = (k, done) => { const m = mat.get(k) || { need: 0, done: 0 }; m.need++; m.done += done; mat.set(k, m); };
-  for (const d of t.bx) { const i = S.i[d.key] || {}; add("بوكس " + (d.kind || ROLE[d.k]), i.s === "installed"); const dl = design(d); if (dl) add(`كابل ${d.k === "H" ? "QLC" : "Single-core"} · ${dl} م`, i.c === "installed"); }
-  rows.push([]); rows.push([["الماتريال", { f: { b: 1, sz: 15, c: "1E3A8A" }, h: "right" }]]); merges.push(`A${rows.length}:H${rows.length}`); heights[rows.length] = 26;
-  rows.push(["الصنف", "", "المطلوب", "اتركب", "الناقص", "الحالة"].map((n) => [n, SS.head])); merges.push(`A${rows.length}:B${rows.length}`);
-  [...mat.keys()].sort((a, b) => a.localeCompare(b, "ar", { numeric: true })).forEach((k, i) => {
-    const m = mat.get(k), left = m.need - m.done, z = i % 2 === 1, word = k.startsWith("كابل") ? "كابل" : "بوكس";
-    rows.push([[k, SS.cell(z, { b: 1, right: 1 })], ["", SS.cell(z)], [m.need, SS.cell(z, { b: 1 })], [m.done, SS.cell(z)], [left || "", SS.cell(z)],
-      [left <= 0 ? "تم ✓" : m.done ? `ناقص ${left} ${word}` : "لسه", SS.tone(left <= 0 ? "green" : m.done ? "amber" : "grey")]]);
-    merges.push(`A${rows.length}:B${rows.length}`); heights[rows.length] = 22;
-  });
-  return { name: x, rows, widths: W, rtl: true, freeze: 0, filter: false, merges, heights, _freeze: freeze };
-}
-function simpleSummary(xs) {
-  const rows = [], merges = [], heights = {}, W = [12, 16, 12, 16, 16, 16, 12, 16];
-  rows.push([["كل الـ X — ملخص الشغل", SS.title]]); merges.push("A1:H1"); heights[1] = 34;
-  rows.push([[`${D.title} · ${new Date().toISOString().slice(0, 10)} · من الموبايل`, SS.sub]]); merges.push("A2:H2"); rows.push([]);
-  const all = xs.map((x) => [x, xStats(x)]), sum = (k) => all.reduce((n, [, t]) => n + t[k], 0);
-  simpleCards(rows, merges, heights, [
-    ["الكور", `${sum("coresDone")} / ${sum("needCores")}`, `${pct(sum("coresDone"), sum("needCores"))}%`, fracTone(sum("coresDone"), sum("needCores"))],
-    ["البوكسات", `${sum("boxIn")} / ${sum("boxes")}`, `${pct(sum("boxIn"), sum("boxes"))}%`, fracTone(sum("boxIn"), sum("boxes"))],
-    ["الكابلات", `${sum("cableIn")} / ${sum("boxes")}`, `${Math.round(sum("actual"))} م فعلي`, fracTone(sum("cableIn"), sum("boxes"))],
-    ["المشاكل", sum("problems"), "", sum("problems") ? "red" : "green"],
-  ]);
-  rows.push([]);
-  rows.push(["X", "الكور", "نسبة الكور", "البوكسات", "الكابلات", "متر الكابل الفعلي", "المشاكل", "Pretest"].map((n) => [n, SS.head])); heights[rows.length] = 30;
-  all.forEach(([x, t], k) => { const z = k % 2 === 1;
-    rows.push([[x, SS.cell(z, { b: 1 })], [`${t.coresDone} / ${t.needCores}`, SS.tone(fracTone(t.coresDone, t.needCores) || "grey")], [`${pct(t.coresDone, t.needCores)}%`, SS.cell(z)],
-      [`${t.boxIn} / ${t.boxes}`, SS.tone(fracTone(t.boxIn, t.boxes) || "grey")], [`${t.cableIn} / ${t.boxes}`, SS.tone(fracTone(t.cableIn, t.boxes) || "grey")],
-      [Math.round(t.actual), SS.cell(z)], [t.problems || "", t.problems ? SS.tone("red") : SS.cell(z)], [t.pretest, SS.cell(z)]]);
-    heights[rows.length] = 24; });
-  return { name: "الملخص", rows, widths: W, rtl: true, freeze: 0, filter: false, merges, heights };
-}
-
-// ---------- the team's X sheet (X17_TE format): a row per box, design vs actual cable ----------
 function teType(kind, ports) {
   const k = String(kind || "").toLowerCase(), n = String(ports || 8).trim() || "8", m = /(\d):(\d)/.exec(k);
   if (k.startsWith("hub")) return "HW-Hubbox";
@@ -730,49 +623,209 @@ function teType(kind, ports) {
   const sp = /(\d+:\d+)/.exec(k); return `HW-QuickODN-FAT(${n}C Subbox${sp ? " " + sp[1] : ""})`;
 }
 const netKey = (name) => { const m = /^H(\d+)(?:L(\d+)(?:(C)|B(\d+))?)?$/i.exec(name || ""); return m ? [+m[1], +(m[2] || 0), m[2] && !m[3] ? 1 : 0, +(m[4] || 0)] : [1e9, 0, 0, 0]; };
-function teSheet(x) {
-  const HEAD = { f: { b: 1 }, bg: "BDD6EE", line: "box" };
-  const rows = [["HUB", "FAT Name", "building id", "Design no. of floors", "FAT Type AS dis", "design cables", "actual cables", "Notes"].map((h) => [h, HEAD]),
-    [[`البيانات الخاصه ب ${x}`, HEAD], ...Array(7).fill(["", HEAD])]];
-  const boxes = DV.filter((d) => installable(d) && d.xb === x).sort((a, b) => { const p = netKey(a.n), q = netKey(b.n); for (let i = 0; i < 4; i++) if (p[i] !== q[i]) return p[i] - q[i]; return a.n.localeCompare(b.n); });
-  let hubNo = -1, last = null, ds = 0, as = 0; const heights = { 1: 26, 2: 26 };
-  for (const d of boxes) {
-    const hub = (/^H\d+/i.exec(d.n) || [d.n])[0]; if (hub !== last) { hubNo++; last = hub; }
-    const i = S.i[d.key] || {}, dl = design(d), act = i.a != null ? +i.a : i.c === "installed" ? dl : null;
-    const notes = [i.s === "problem" ? "البوكس فيه مشكلة" : "", i.c === "problem" ? "الكابل فيه مشكلة" : "", i.n || ""].filter(Boolean).join(" · ");
-    const bg = hubNo % 2 ? "F3F7FC" : undefined, cs = (o = {}) => ({ f: { b: o.b ? 1 : 0 }, bg: o.bg || bg, line: "row", h: o.h || "center" });
-    rows.push([[hub, cs()], [d.n, cs({ b: d.n === hub })], [(byH.get(d.bl) || {}).id || "", cs()], [d.fl || "", cs()], [teType(d.kind || ROLE[d.k], d.ports), cs()],
-      [dl ?? "", cs()], [act ?? "", cs(act != null && dl != null && act !== dl ? { bg: "FFF2CC" } : {})],
-      [notes, cs({ h: "right", bg: i.s === "problem" || i.c === "problem" ? "FCE4E4" : undefined })]]);
-    heights[rows.length] = 22; ds += dl || 0; as += act || 0;
+const byNet = (a, b) => { const p = netKey(a.n), q = netKey(b.n); for (let i = 0; i < 4; i++) if (p[i] !== q[i]) return p[i] - q[i]; return a.n.localeCompare(b.n); };
+const ownBoxes = (b) => (boxesOf.get(b.h) || []).filter((d) => d.k === "F").sort(byNet);
+const actualOf = (d) => { const i = S.i[d.key] || {}; return i.a != null ? +i.a : i.c === "installed" ? design(d) : null; };
+const PT_EN = { pass: "Passed", fail: "Has fails", part: "Incomplete", not: "Not tested" };
+
+function xData(x) {
+  const bl = B.filter((b) => b.xb === x), bx = DV.filter((d) => installable(d) && d.xb === x).sort(byNet);
+  const st = (b) => statusOf(b.id), done = bl.filter((b) => ["done", "duct"].includes(st(b)));
+  const noC = bl.filter((b) => st(b) === "no_cores").length, inst = (d) => S.i[d.key] || {};
+  const cab = bx.filter((d) => inst(d).c === "installed");
+  const designM = bx.reduce((n, d) => n + (design(d) || 0), 0), designDone = cab.reduce((n, d) => n + (design(d) || 0), 0);
+  const ps = PT[x] ? ptSum(x) : null;
+  return {
+    bl, bx, buildings: bl.length, coresDone: done.length, needCores: bl.length - noC, noCores: noC, cores: done.reduce((n, b) => n + ((S.b[b.id] || {}).c || 0), 0),
+    count: (s) => bl.filter((b) => st(b) === s).length, boxes: bx.length, boxIn: bx.filter((d) => inst(d).s === "installed").length, cableIn: cab.length,
+    designM, designDone, actual: cab.reduce((n, d) => n + (actualOf(d) || 0), 0), left: designM - designDone,
+    boxProblems: bx.filter((d) => [inst(d).s, inst(d).c].includes("problem")).length, blocked: bl.filter((b) => st(b) === "blocked").length,
+    pretest: ps ? PT_EN[ps.st] : "—", ptTone: ps ? { pass: "green", fail: "red", part: "amber" }[ps.st] || "grey" : "grey",
+  };
+}
+const subOf = (x) => `${D.title.replace(/\.dxf$/i, "")}   ·   ${x}   ·   ${new Date().toISOString().slice(0, 10)}   ·   from the phone`;
+
+function coresSheet(x, detailed) {
+  const t = xData(x), pg = new XPage(x, detailed ? [15, 20, 8, 8, 7, 20, 14, 9, 26] : [16, 22, 9, 15, 10, 30]);
+  pg.title(`${x}  —  Cores`, subOf(x));
+  pg.cards([["BUILDINGS", t.buildings, `${t.noCores} with no cores`], ["CORES DONE", `${t.coresDone} / ${t.needCores}`, `${pct(t.coresDone, t.needCores)}% done`, ftone(t.coresDone, t.needCores)],
+    ["CORES OPENED", t.cores, `${t.count("in_progress")} in progress`, "blue"], ["PROBLEMS", t.blocked, "buildings", t.blocked ? "red" : "green"]]);
+  if (detailed) {
+    pg.section("Status breakdown");
+    pg.table(["Status", "Buildings", "Share", "Cores"], ["done", "duct", "in_progress", "not_started", "no_cores", "blocked"].map((k) => [{ v: CORE_EN[k][0], tone: CORE_EN[k][1] }, t.count(k),
+      frac(t.count(k), t.buildings), t.bl.filter((b) => statusOf(b.id) === k).reduce((n, b) => n + ((S.b[b.id] || {}).c || 0), 0) || ""]), ["pill", "num", "pct", "num"], { freeze: false, bars: [2] });
   }
-  const T = { f: { b: 1 }, bg: "BDD6EE", line: "box" };
-  rows.push(["", "", "", "", ["Total", T], [ds, T], [as, T], ""]); heights[rows.length] = 24;
-  return { name: x, rows, widths: [7, 12, 15, 12, 36, 12, 12, 40], freeze: 2, filter: false, merges: ["A2:H2"], heights };
+  pg.section("Buildings", `${t.buildings} buildings`);
+  const rows = t.bl.map((b) => {
+    const e = S.b[b.id] || {}, s = statusOf(b.id), [tx, tn] = CORE_EN[s] || [s, "grey"], cores = ["done", "duct"].includes(s) ? e.c ?? "" : "";
+    return detailed ? [{ v: b.id, bold: 1 }, b.name || "", b.fl || "", e.f ?? "", b.users || "", ownBoxes(b).map((d) => d.n).join(", "), { v: tx, tone: tn }, cores, e.n || ""]
+      : [{ v: b.id, bold: 1 }, b.name || "", b.fl || "", { v: tx, tone: tn }, cores, e.n || ""];
+  });
+  if (detailed) pg.table(["Building ID", "Name / address", "Floors", "Actual floors", "PON", "Boxes", "Status", "Cores", "Notes"], rows, ["text", "text", "center", "center", "num", "wrap", "pill", "num", "wrap"]);
+  else pg.table(["Building ID", "Name / address", "Floors", "Status", "Cores", "Notes"], rows, ["text", "text", "center", "pill", "num", "wrap"]);
+  return pg.sheet();
 }
 
-function exportProgress(style = "detailed") {
+function cablesSheet(x, detailed) {
+  const t = xData(x), pg = new XPage(x, detailed ? [7, 11, 14, 8, 34, 11, 11, 10, 10, 10, 26] : [7, 11, 14, 8, 34, 11, 11, 13, 30]);
+  pg.title(`${x}  —  Boxes & cables`, subOf(x));
+  pg.cards([["BOXES INSTALLED", `${t.boxIn} / ${t.boxes}`, `${pct(t.boxIn, t.boxes)}%`, ftone(t.boxIn, t.boxes)], ["CABLES INSTALLED", `${t.cableIn} / ${t.boxes}`, `${pct(t.cableIn, t.boxes)}%`, ftone(t.cableIn, t.boxes)],
+    ["CABLE — ACTUAL", `${fmtN(t.actual)} m`, `design ${fmtN(t.designDone)} m · ${fmtN(t.left)} m still to lay`, "blue"],
+    ["PROBLEMS", t.boxProblems, "boxes / cables", t.boxProblems ? "red" : "green"]]);
+  pg.section("Boxes in network order", "hub by hub, the cable feeding each box");
+  const rows = []; let hub = null, ds = 0, as = 0, df = 0;
+  for (const d of t.bx) {
+    const h = (/^H\d+/i.exec(d.n) || [d.n])[0]; if (h !== hub) { hub = h; rows.push({ group: h }); }
+    const i = S.i[d.key] || {}, dl = design(d), act = actualOf(d), diff = act != null && dl != null ? act - dl : null, assumed = i.c === "installed" && i.a == null;
+    const notes = [i.s === "problem" ? "box problem" : "", i.c === "problem" ? "cable problem" : "", i.n || ""].filter(Boolean).join(" · ");
+    const state = i.s === "installed" && i.c === "installed" ? ["Installed", "green"] : i.s === "problem" || i.c === "problem" ? ["Problem", "red"]
+      : i.s === "installed" ? ["Box only", "amber"] : i.c === "installed" ? ["Cable only", "amber"] : ["Pending", "grey"];
+    const bld = (byH.get(d.bl) || {}).id || "", type = teType(d.kind || ROLE[d.k], d.ports);
+    ds += dl || 0; as += act || 0; df += diff || 0;
+    if (detailed) { const [bt, btn] = instEn(i.s), [ct, ctn] = instEn(i.c);
+      rows.push([h, { v: d.n, bold: 1 }, bld, d.fl || "", type, { v: bt, tone: btn }, { v: ct, tone: ctn }, dl ?? "", { v: act ?? "", muted: assumed }, { v: diff || "", tone: diff ? "amber" : null }, notes]); }
+    else rows.push([h, { v: d.n, bold: 1 }, bld, d.fl || "", type, dl ?? "", { v: act ?? "", muted: assumed, tone: diff ? "amber" : null }, { v: state[0], tone: state[1] }, notes]);
+  }
+  const kinds = detailed ? ["center", "text", "text", "center", "text", "pill", "pill", "m", "m", "m", "wrap"] : ["center", "text", "text", "center", "text", "m", "m", "pill", "wrap"];
+  pg.table(detailed ? ["Hub", "FAT name", "Building ID", "Floor", "FAT type", "Box", "Cable", "Design cable (m)", "Actual cable (m)", "Difference (m)", "Notes"]
+    : ["Hub", "FAT name", "Building ID", "Floor", "FAT type", "Design cable (m)", "Actual cable (m)", "Status", "Notes"], rows, kinds);
+  pg.total(detailed ? ["", "", "", "", "Total", "", "", ds, as, df || "", ""] : ["", "", "", "", "Total", ds, as, "", ""], kinds);
+  pg.note("Actual cable = the length typed on site; a cable ticked installed with no length counts at its design length (grey).");
+  return pg.sheet();
+}
+
+function combinedSheet(x, detailed) {
+  const t = xData(x), pg = new XPage(x, detailed ? [14, 8, 32, 11, 11, 10, 10, 9, 30] : [16, 20, 8, 15, 8, 11, 11, 12, 32]);
+  pg.title(`${x}  —  Cores & cables`, subOf(x));
+  const probs = t.boxProblems + t.blocked;
+  pg.cards([["CORES DONE", `${t.coresDone} / ${t.needCores}`, `${t.cores} cores opened`, ftone(t.coresDone, t.needCores)], ["BOXES", `${t.boxIn} / ${t.boxes}`, `${pct(t.boxIn, t.boxes)}% installed`, ftone(t.boxIn, t.boxes)],
+    ["CABLES", `${t.cableIn} / ${t.boxes}`, `${fmtN(t.actual)} m actual`, ftone(t.cableIn, t.boxes)], ["CABLE LEFT", `${fmtN(t.left)} m`, `of ${fmtN(t.designM)} m in the design`],
+    ["PROBLEMS", probs, `pretest: ${t.pretest}`, probs ? "red" : "green"]]);
+  if (!detailed) {
+    pg.section("Buildings", "cores, boxes and cables per building");
+    const rows = t.bl.map((b) => {
+      const e = S.b[b.id] || {}, s = statusOf(b.id), [tx, tn] = CORE_EN[s] || [s, "grey"], own = ownBoxes(b), inst = (d) => S.i[d.key] || {};
+      const bin = own.filter((d) => inst(d).s === "installed").length, cab = own.filter((d) => inst(d).c === "installed");
+      const bad = own.filter((d) => [inst(d).s, inst(d).c].includes("problem"));
+      const notes = [e.n || "", ...bad.map((d) => `${d.n}: problem${inst(d).n ? " (" + inst(d).n + ")" : ""}`)].filter(Boolean).join(" · ");
+      return [{ v: b.id, bold: 1 }, b.name || "", b.fl || "", { v: tx, tone: tn }, ["done", "duct"].includes(s) ? e.c ?? "" : "",
+        { v: own.length ? `${bin} / ${own.length}` : "—", tone: own.length ? ftone(bin, own.length) : null }, { v: own.length ? `${cab.length} / ${own.length}` : "—", tone: own.length ? ftone(cab.length, own.length) : null },
+        cab.reduce((n, d) => n + (actualOf(d) || 0), 0) || "", { v: notes, tone: bad.length || s === "blocked" ? "red" : null }];
+    });
+    pg.table(["Building ID", "Name / address", "Floors", "Cores status", "Cores", "Boxes", "Cables", "Actual cable (m)", "Notes"], rows, ["text", "text", "center", "pill", "num", "center", "center", "m", "wrap"]);
+    return pg.sheet();
+  }
+  pg.section("Buildings and their boxes", "a band per building, its boxes under it");
+  const rows = [], placed = new Set(), boxRow = (d) => {
+    const i = S.i[d.key] || {}, dl = design(d), act = actualOf(d), diff = act != null && dl != null ? act - dl : null, [bt, btn] = instEn(i.s), [ct, ctn] = instEn(i.c);
+    return [{ v: d.n, bold: 1 }, d.fl || "", teType(d.kind || ROLE[d.k], d.ports), { v: bt, tone: btn }, { v: ct, tone: ctn }, dl ?? "", { v: act ?? "", muted: i.c === "installed" && i.a == null }, { v: diff || "", tone: diff ? "amber" : null }, i.n || ""];
+  };
+  for (const b of t.bl) {
+    const e = S.b[b.id] || {}, s = statusOf(b.id), own = ownBoxes(b); own.forEach((d) => placed.add(d.key));
+    const cab = own.filter((d) => (S.i[d.key] || {}).c === "installed").length, bin = own.filter((d) => (S.i[d.key] || {}).s === "installed").length;
+    rows.push({ group: `${b.id}   ·   ${b.fl || "?"} floors   ·   cores: ${(CORE_EN[s] || [s])[0]}${["done", "duct"].includes(s) && e.c != null ? " (" + e.c + ")" : ""}   ·   boxes ${bin}/${own.length}   ·   cables ${cab}/${own.length}${e.n ? "   ·   " + e.n : ""}` });
+    own.forEach((d) => rows.push(boxRow(d)));
+  }
+  const rest = t.bx.filter((d) => !placed.has(d.key));
+  if (rest.length) { rows.push({ group: "Hubs, closures and boxes outside buildings" }); rest.forEach((d) => rows.push(boxRow(d))); }
+  pg.table(["Box", "Floor", "Type", "Box", "Cable", "Design (m)", "Actual (m)", "Diff (m)", "Notes"], rows, ["text", "center", "text", "pill", "pill", "m", "m", "m", "wrap"]);
+  const probs2 = [];
+  for (const b of t.bl) if (statusOf(b.id) === "blocked") probs2.push(["Building", b.id, (S.b[b.id] || {}).n || "—"]);
+  for (const d of t.bx) { const i = S.i[d.key] || {}; if (i.s === "problem") probs2.push(["Box", d.n, i.n || "—"]); if (i.c === "problem") probs2.push(["Cable", d.n, i.n || "—"]); }
+  pg.section("Open problems", `${probs2.length} open`);
+  if (probs2.length) pg.table(["Type", "Item", "Details"], probs2.map(([a, b, c]) => [{ v: a, tone: "red" }, { v: b, bold: 1 }, c]), ["pill", "text", "wrap"], { freeze: false });
+  else { pg.note("No open problems."); pg.r++; }
+  if (PT[x] && Object.keys(S.p[x] || {}).length) {
+    pg.section("Pretest", `pass = ${PASS_MIN} or more`);
+    const need = required(x), r = S.p[x] || {}, prow = [];
+    for (let f = 1; f <= 24; f++) { const v = r[f], p = fplan(f); if (v == null && !need.includes(f)) continue;
+      const res = v == null ? ["Not tested", "grey"] : v >= PASS_MIN ? ["Pass", "green"] : ["Fail", "red"];
+      prow.push([`F${f}`, p.port ? `P${p.port}` : "Spare", p.hub ? `H${p.hub}` : "", p.links.replace("–", "-"), v ?? "", { v: res[0], tone: res[1] }]); }
+    pg.table(["Fiber", "Port", "Hub", "Links", "Reading", "Result"], prow, ["center", "center", "center", "center", "num", "pill"], { freeze: false });
+  }
+  return pg.sheet();
+}
+
+function materialsSheet(x, detailed) {
+  const t = xData(x), mat = new Map(), add = (k, grp, done, bad, order) => { const m = mat.get(k) || { grp, need: 0, done: 0, bad: 0, order }; m.need++; m.done += done; m.bad += bad; mat.set(k, m); };
+  const BO = { H: 0, C: 1, F: 2 };
+  for (const d of t.bx) {
+    const i = S.i[d.key] || {}, kind = d.kind || ROLE[d.k];
+    add(d.k === "H" ? "Hub box (4 port)" : d.k === "C" ? `Closure ${kind.replace(/^closure\s*/i, "")}` : `FAT ${d.ports || 8} port · ${kind}`, "Box", i.s === "installed", i.s === "problem", [0, BO[d.k] ?? 3, kind]);
+    const dl = design(d); if (dl) add(`${d.k === "H" ? "QLC 4-core" : "Single-core"} FastConnect cable  ·  ${dl} m`, "Cable", i.c === "installed", i.c === "problem", [1, d.k === "H" ? 0 : 1, dl]);
+  }
+  const keys = [...mat.keys()].sort((a, b) => { const p = mat.get(a).order, q = mat.get(b).order; for (let k = 0; k < 3; k++) if (p[k] !== q[k]) return p[k] < q[k] ? -1 : 1; return 0; });
+  const sum = (g, f) => keys.filter((k) => !g || mat.get(k).grp === g).reduce((n, k) => n + mat.get(k)[f], 0);
+  const need = sum(null, "need"), done = sum(null, "done"), nb = sum("Box", "need"), db = sum("Box", "done"), nc = sum("Cable", "need"), dc = sum("Cable", "done");
+  const pg = new XPage(x, detailed ? [9, 40, 10, 10, 9, 10, 11, 18, 12, 14] : [42, 11, 11, 11, 12, 20]);
+  pg.title(`${x}  —  Materials`, subOf(x));
+  pg.cards([["PROGRESS", `${pct(done, need)}%`, `${done} of ${need} pieces`, ftone(done, need)], ["BOXES", `${db} / ${nb}`, nb - db ? `${nb - db} missing` : "complete", ftone(db, nb)],
+    ["CABLES", `${dc} / ${nc}`, `${nc - dc ? nc - dc + " missing · " : ""}${fmtN(t.actual)} of ${fmtN(t.designM)} m`, ftone(dc, nc)]]);
+  const state = (m, grp) => { const left = Math.max(m.need - m.done, 0), w = grp === "Cable" ? "cable" : "box"; return !left ? ["Complete", "green"] : m.done ? [`${left} ${w}${left > 1 ? (w === "box" ? "es" : "s") : ""} missing`, "amber"] : ["Not started", "grey"]; };
+  pg.section("Items", detailed ? "type in “Received” what came from the store; “With contractor” works itself out" : "needed from the drawing · installed on site · missing");
+  if (!detailed) {
+    const kinds = ["text", "num", "num", "num", "pct", "pill"];
+    pg.table(["Item", "Needed", "Installed", "Missing", "Progress", "Status"], keys.map((k) => { const m = mat.get(k), [s, tn] = state(m, m.grp); return [{ v: k, bold: 1 }, m.need, m.done, Math.max(m.need - m.done, 0) || "", frac(m.done, m.need), { v: s, tone: tn }]; }), kinds, { bars: [4] });
+    pg.total(["Total", need, done, need - done, frac(done, need), ""], kinds);
+  } else {
+    const kinds = ["pill", "text", "num", "num", "num", "num", "pct", "pill", "num", "num"];
+    const [hr, last] = pg.table(["Group", "Item", "Needed", "Installed", "Problems", "Missing", "Progress", "Status", "Received", "With contractor"],
+      keys.map((k) => { const m = mat.get(k), [s, tn] = state(m, m.grp); return [{ v: m.grp, tone: m.grp === "Cable" ? "blue" : "grey" }, { v: k, bold: 1 }, m.need, m.done, m.bad || "", Math.max(m.need - m.done, 0), frac(m.done, m.need), { v: s, tone: tn }, "", ""]; }), kinds, { bars: [6] });
+    for (let r = hr + 1; r <= last; r++) { pg.put(r, 9, "", { bg: "FFFBEB", bd: { b: "thin:" + XC.LINE }, nf: "int" }); pg.put(r, 10, `=IF(${colL(9)}${r}="","",${colL(9)}${r}-${colL(4)}${r})`, { bd: { b: "thin:" + XC.LINE }, h: "right", ind: 1, nf: "int" }); }
+    pg.total(["", "Total", need, done, sum(null, "bad") || "", need - done, frac(done, need), "", "", ""], kinds);
+    pg.section("Cable metres");
+    pg.table(["", "Metres"], [["Design, all cables", Math.round(t.designM)], ["Design, cables installed", Math.round(t.designDone)], ["Actual, cables installed", Math.round(t.actual)],
+      ["Difference", Math.round(t.actual - t.designDone)], ["Still to lay (design)", Math.round(t.left)]], ["text", "m"], { freeze: false });
+  }
+  return pg.sheet();
+}
+
+function overviewSheet(kind, xs) {
+  const all = xs.map((x) => [x, xData(x)]), S2 = (k) => all.reduce((n, [, t]) => n + t[k], 0);
+  const name = { cores: "Cores", cables: "Boxes & cables", combined: "Cores & cables", materials: "Materials" }[kind];
+  const pg = new XPage("Overview", [10, 12, 12, 11, 12, 12, 11, 12, 12, 11, 14]);
+  pg.title(`All X-Boxes  —  ${name}`, `${D.title.replace(/\.dxf$/i, "")}   ·   ${xs.length} X-Boxes   ·   ${new Date().toISOString().slice(0, 10)}   ·   from the phone`);
+  const probs = S2("boxProblems") + S2("blocked");
+  pg.cards([["CORES DONE", `${fmtN(S2("coresDone"))} / ${fmtN(S2("needCores"))}`, `${fmtN(S2("cores"))} cores opened`, ftone(S2("coresDone"), S2("needCores"))],
+    ["BOXES", `${fmtN(S2("boxIn"))} / ${fmtN(S2("boxes"))}`, `${pct(S2("boxIn"), S2("boxes"))}% installed`, ftone(S2("boxIn"), S2("boxes"))],
+    ["CABLES", `${fmtN(S2("cableIn"))} / ${fmtN(S2("boxes"))}`, `${fmtN(S2("actual"))} m actual`, ftone(S2("cableIn"), S2("boxes"))], ["PROBLEMS", probs, "open", probs ? "red" : "green"]]);
+  pg.section("Per X-Box", "open the X sheet for the details");
+  const B1 = (x) => ({ v: x, bold: 1 }), red = (n) => ({ v: n || "", tone: n ? "red" : null });
+  if (kind === "cores") {
+    const k = ["text", "num", "num", "num", "pct", "num", "num"];
+    pg.table(["X-Box", "Buildings", "Cores done", "No cores", "Progress", "Cores opened", "Problems"], all.map(([x, t]) => [B1(x), t.buildings, t.coresDone, t.noCores, frac(t.coresDone, t.needCores), t.cores, red(t.blocked)]), k, { bars: [4] });
+    pg.total(["Total", S2("buildings"), S2("coresDone"), S2("noCores"), frac(S2("coresDone"), S2("needCores")), S2("cores"), S2("blocked") || ""], k);
+  } else if (kind === "cables") {
+    const k = ["text", "num", "num", "pct", "num", "pct", "m", "m", "m", "num"];
+    pg.table(["X-Box", "Boxes", "Boxes in", "Boxes %", "Cables in", "Cables %", "Design (m)", "Actual (m)", "Left (m)", "Problems"],
+      all.map(([x, t]) => [B1(x), t.boxes, t.boxIn, frac(t.boxIn, t.boxes), t.cableIn, frac(t.cableIn, t.boxes), Math.round(t.designM), Math.round(t.actual), Math.round(t.left), red(t.boxProblems)]), k, { bars: [3, 5] });
+    pg.total(["Total", S2("boxes"), S2("boxIn"), frac(S2("boxIn"), S2("boxes")), S2("cableIn"), frac(S2("cableIn"), S2("boxes")), Math.round(S2("designM")), Math.round(S2("actual")), Math.round(S2("left")), S2("boxProblems") || ""], k);
+  } else {
+    const k = ["text", "num", "pct", "num", "pct", "pct", "m", "m", "num", "pill"];
+    pg.table(["X-Box", "Buildings", "Cores %", "Cores opened", "Boxes %", "Cables %", "Design (m)", "Actual (m)", "Problems", "Pretest"],
+      all.map(([x, t]) => [B1(x), t.buildings, frac(t.coresDone, t.needCores), t.cores, frac(t.boxIn, t.boxes), frac(t.cableIn, t.boxes), Math.round(t.designM), Math.round(t.actual), red(t.boxProblems + t.blocked), { v: t.pretest, tone: t.ptTone }]), k, { bars: [2, 4, 5] });
+    pg.total(["Total", S2("buildings"), frac(S2("coresDone"), S2("needCores")), S2("cores"), frac(S2("boxIn"), S2("boxes")), frac(S2("cableIn"), S2("boxes")), Math.round(S2("designM")), Math.round(S2("actual")), probs || "", ""], k);
+  }
+  return pg.sheet();
+}
+
+const SHEET_NAME = { cores: "Cores", cables: "Cables", combined: "Cores_Cables", materials: "Materials" };
+function exportSheet(kind, style) {
   try {
     const xs = onlyX ? [onlyX] : ALLX();
     if (!xs.length) { toast("مفيش X في الرسمة"); return; }
-    const sheets = [];
-    if (style === "simple") {
-      for (const x of xs) sheets.push(teSheet(x));
-    } else if (xs.length > 1) {
-      const rows = [[["تقرير كل الـ X — الملخص", 11]], [[`${D.title} · ${new Date().toISOString().slice(0, 10)} · من الموبايل`, 12]], [], TOT_HEAD.map((n) => [n, 1])];
-      const tot = { buildings: 0, coresDone: 0, needCores: 0, cores: 0, boxes: 0, boxIn: 0, cableIn: 0, designDone: 0, actual: 0, left: 0, problems: 0, pretest: "", ptStyle: 10 };
-      for (const x of xs) { const t = xStats(x); rows.push(totRow(x, t)); for (const k of Object.keys(tot)) if (typeof t[k] === "number" && k !== "ptStyle") tot[k] += t[k]; }
-      rows.push(totRow("الإجمالي", tot, 10));
-      sheets.push({ name: "الملخص", rows, widths: W11, rtl: true, freeze: 4, filter: false, merges: ["A1:K1", "A2:K2"], heights: { 1: 24, 4: 32 } });
-    }
-    if (style !== "simple") for (const x of xs) sheets.push(xSheet(x));
+    const detailed = style === "detailed", make = { cores: coresSheet, cables: cablesSheet, combined: combinedSheet, materials: materialsSheet }[kind];
+    const sheets = xs.length > 1 ? [overviewSheet(kind === "materials" ? "cables" : kind, xs)] : [];
+    for (const x of xs) sheets.push(make(x, detailed));
     sheets.push(syncSheet(xs));
-    const name = D.title.replace(/\.dxf$/i, "") + "_" + (onlyX || "all_X") + (style === "simple" ? "_TE_" : "_مفصل_") + new Date().toISOString().slice(0, 10) + ".xlsx";
+    const name = `${D.title.replace(/\.dxf$/i, "")}_${onlyX || "All_X"}_${SHEET_NAME[kind]}_${detailed ? "Detailed" : "Simple"}_${new Date().toISOString().slice(0, 10)}.xlsx`;
     saveFile(xlsx(sheets), name);
   } catch (e) {
     console.error(e); toast("حصلت مشكلة في عمل الملف: " + (e && e.message ? e.message : e), 6000);
   }
 }
+const exportProgress = (style = "detailed") => exportSheet("combined", style);   // older name, kept for old buttons
+
 function exportPretest() {
   const H = (a) => a.map((v) => [v, 1]);
   const STF = { pass: 2, fail: 3, part: 4, not: 5 };
@@ -898,6 +951,7 @@ function pagePretest() {
   bindX();
 }
 
+let xlKind = "combined";
 function pageSummary() {
   const n = Object.fromEntries(STATUSES.map(([id]) => [id, 0])); let cores = 0;
   const bl = B.filter((b) => !onlyX || b.xb === onlyX);
@@ -918,8 +972,9 @@ function pageSummary() {
       ${f.length ? `<div class="card" style="padding:4px 12px"><div class="list">${f.map((d) => `<button data-box="${d.h}"><span>⚠ <b>${esc(d.key)}</b></span><small>${esc((S.f[d.key].n || "").slice(0, 30))}</small></button>`).join("")}</div></div>` : ""}
     </div>
     <div style="padding:0 12px">
-      <div class="sub" style="margin-top:4px">⬇ تنزيل Excel · ${onlyX ? esc(onlyX) + " لوحدها" : "كل الـ X"}</div>
-      <div class="two"><button class="btn blue" id="prog-s">📄 شيت الـ X (بوكس بوكس)</button><button class="btn blue" id="prog">📋 مفصل · كل حاجة</button></div>
+      <div class="sub" style="margin-top:6px">⬇ تنزيل Excel · ${onlyX ? esc(onlyX) + " لوحدها" : "كل الـ X (شيت لكل X)"}</div>
+      <div class="xk" id="xk">${[["combined", "الكور + الكابلات"], ["cores", "الكور"], ["cables", "الكابلات"], ["materials", "الماتريال"]].map(([k, t]) => `<button data-k="${k}" class="${k === xlKind ? "on" : ""}">${t}</button>`).join("")}</div>
+      <div class="two"><button class="btn blue" id="prog-s">📄 Simple · بسيط</button><button class="btn blue" id="prog">📋 Detailed · مفصل</button></div>
       <div class="sub" style="margin-top:6px;line-height:1.7">فيه الكور والكابلات الفعلية واللي في الرسمة والمشاكل. اختار X من فوق عشان تنزّلها لوحدها.<br>ارفعه على الموقع من صفحة <b>Installation</b> ← <b>رفع Excel الموبايل</b> وكل اللي سجلته هيتنقل.</div>
       <button class="btn ghost" id="csv">⬇ تصدير CSV</button>
       <div class="two"><button class="btn ghost" id="bk-out">💾 نسخة من شغلي</button><button class="btn ghost" id="bk-in">📥 رجّع نسخة</button></div>
@@ -928,8 +983,9 @@ function pageSummary() {
   page.querySelectorAll("[data-box]").forEach((el) => el.onclick = () => { const d = DVH.get(el.dataset.box); goTo(d); open({ kind: "box", item: d }); });
   page.querySelectorAll("[data-gx]").forEach((el) => el.onclick = () => { onlyX = el.dataset.gx; xsel.value = onlyX; pageSummary(); });
   page.querySelector("#csv").onclick = exportCsv;
-  page.querySelector("#prog").onclick = () => exportProgress("detailed");
-  page.querySelector("#prog-s").onclick = () => exportProgress("simple");
+  page.querySelector("#prog").onclick = () => exportSheet(xlKind, "detailed");
+  page.querySelector("#prog-s").onclick = () => exportSheet(xlKind, "simple");
+  page.querySelectorAll("#xk [data-k]").forEach((b) => b.onclick = () => { xlKind = b.dataset.k; page.querySelectorAll("#xk [data-k]").forEach((o) => o.classList.toggle("on", o === b)); });
   page.querySelector("#bk-out").onclick = backupOut;
   page.querySelector("#bk-in").onclick = backupIn;
   const ah = page.querySelector("#app-home"); if (ah) ah.onclick = () => window.FTTH_APP.home();

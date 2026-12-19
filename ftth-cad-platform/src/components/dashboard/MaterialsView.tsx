@@ -169,8 +169,8 @@ export default function MaterialsView({ report, onDownload, downloading }: Mater
             </span>
             {(
               [
-                ["simple", "مبسط"],
-                ["detailed", "مفصل"],
+                ["simple", "Simple"],
+                ["detailed", "Detailed"],
               ] as const
             ).map(([id, label]) => (
               <button

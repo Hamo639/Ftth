@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
+  Building2,
+  Cable,
   AppWindow,
   Check,
   ChevronDown,
@@ -35,8 +37,10 @@ interface TopbarProps {
 }
 
 const DOWNLOADS: { kind: ExcelKind; label: string; hint: string; icon: typeof FileText; perX?: boolean }[] = [
-  { kind: "report", label: "X report — everything", hint: "مبسط: شيت X بوكس بوكس (الرسمة والفعلي) · مفصل: الكور والعماير والمشاكل والـ Pretest", icon: ClipboardCheck, perX: true },
-  { kind: "materials", label: "Materials", hint: "المطلوب من الرسمة · اللي اتركب · الناقص · شيت لكل X", icon: Package, perX: true },
+  { kind: "sheet-combined", label: "Cores & cables", hint: "الكور والبوكسات والكابلات مع بعض", icon: ClipboardCheck, perX: true },
+  { kind: "sheet-cores", label: "Cores", hint: "الكور لوحدها: حالة كل عمارة وعدد الكور", icon: Building2, perX: true },
+  { kind: "sheet-cables", label: "Boxes & cables", hint: "بوكس بوكس: كابل الرسمة والفعلي", icon: Cable, perX: true },
+  { kind: "sheet-materials", label: "Materials", hint: "المطلوب واللي اتركب والناقص", icon: Package, perX: true },
   { kind: "offline", label: "Offline copy (HTML)", hint: "One file for the phone, works with no internet", icon: Smartphone },
   { kind: "dxf", label: "Simple drawing (DXF)", hint: "Coloured X-Box areas + building ids", icon: Layers },
 ];
@@ -180,11 +184,11 @@ export default function Topbar({
             </label>
             <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 text-xs font-medium text-slate-500">
               Sheet
-              <div className="flex rounded-lg bg-slate-100 p-0.5" dir="rtl">
+              <div className="flex rounded-lg bg-slate-100 p-0.5">
                 {(
                   [
-                    ["simple", "مبسط · شيت X"],
-                    ["detailed", "مفصل · كل حاجة"],
+                    ["simple", "Simple"],
+                    ["detailed", "Detailed"],
                   ] as const
                 ).map(([id, label]) => (
                   <button
@@ -219,7 +223,7 @@ export default function Topbar({
                     {label}
                     {perX && (
                       <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-700">
-                        {dx || "all X"} · {style === "simple" ? "مبسط" : "مفصل"}
+                        {dx || "all X"} · {style === "simple" ? "simple" : "detailed"}
                       </span>
                     )}
                   </span>

@@ -156,12 +156,12 @@ export default function InstallView({
           <div className="flex overflow-hidden rounded-lg shadow-sm" title="Cores, boxes, cables actual vs drawing, problems">
             <span className="flex items-center gap-1.5 bg-blue-700 px-3 py-2 text-sm font-semibold text-white">
               {reportBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-              تقرير {x === "all" ? "كل الـ X" : x}
+              Cables · {x === "all" ? "all X" : x}
             </span>
             {(
               [
-                ["simple", "مبسط"],
-                ["detailed", "مفصل"],
+                ["simple", "Simple"],
+                ["detailed", "Detailed"],
               ] as const
             ).map(([id, label]) => (
               <button

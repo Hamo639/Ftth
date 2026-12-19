@@ -178,7 +178,8 @@ export async function analyzeDxf(file: File): Promise<Report> {
 }
 
 /** What the download menu can produce. */
-export type ExcelKind = "field" | "cores" | "progress" | "dxf" | "bom" | "tracker" | "offline" | "pretest" | "contractor" | "report" | "materials";
+export type ExcelKind = "field" | "cores" | "progress" | "dxf" | "bom" | "tracker" | "offline" | "pretest" | "contractor" | "report" | "materials"
+  | "sheet-cores" | "sheet-cables" | "sheet-combined" | "sheet-materials";
 
 /** Report / materials sheets come in two styles: "simple" (big numbers, a row per building) and "detailed" (every box). */
 export type SheetStyle = "simple" | "detailed";
@@ -195,6 +196,10 @@ const DOWNLOAD: Record<ExcelKind, { path: string; suffix: string }> = {
   contractor: { path: "/export-contractor", suffix: "_report.xlsx" },
   report: { path: "/export-report", suffix: "_report.xlsx" },
   materials: { path: "/export-materials", suffix: "_materials.xlsx" },
+  "sheet-cores": { path: "/export-sheet", suffix: "_Cores.xlsx" },
+  "sheet-cables": { path: "/export-sheet", suffix: "_Cables.xlsx" },
+  "sheet-combined": { path: "/export-sheet", suffix: "_Cores_Cables.xlsx" },
+  "sheet-materials": { path: "/export-sheet", suffix: "_Materials.xlsx" },
 };
 
 export async function exportExcel(
@@ -220,6 +225,15 @@ export async function exportExcel(
               // the phone file links to the installable field app (only when the site runs on https)
               app_url: typeof window !== "undefined" && window.location.protocol === "https:" ? `${window.location.origin}/field/index.html` : "",
             }
+          : kind.startsWith("sheet-")
+            ? {
+                kind: kind.slice(6),
+                style,
+                xbox,
+                cores: JSON.stringify(cores),
+                installs: JSON.stringify(installs),
+                pretest: JSON.stringify(pretest),
+              }
           : kind === "materials"
             ? { installs: JSON.stringify(installs), xbox, style }
           : kind === "contractor" || kind === "report"

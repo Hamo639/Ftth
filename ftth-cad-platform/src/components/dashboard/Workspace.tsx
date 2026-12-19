@@ -137,8 +137,8 @@ export default function Workspace({ getFile, fileKey, report, userEmail, notice,
               report={report}
               installs={installs}
               onShowOnMap={(handle) => openMap({ handle })}
-              onReport={(xbox, style) => void download("report", xbox, style)}
-              reportBusy={exporting === "report"}
+              onReport={(xbox, style) => void download("sheet-cables", xbox, style)}
+              reportBusy={exporting === "sheet-cables"}
               onImport={() => setImporting(true)}
             />
           )}
@@ -156,8 +156,8 @@ export default function Workspace({ getFile, fileKey, report, userEmail, notice,
           {view === "materials" && (
             <MaterialsView
               report={report}
-              onDownload={(xbox, style) => void download("materials", xbox, style)}
-              downloading={exporting === "materials"}
+              onDownload={(xbox, style) => void download("sheet-materials", xbox, style)}
+              downloading={exporting === "sheet-materials"}
             />
           )}
           {view === "report" && (
