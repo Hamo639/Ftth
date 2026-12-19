@@ -12,6 +12,7 @@ import { usePretest } from "@/lib/pretest";
 import { useInstalls } from "@/lib/installs";
 import PretestView from "./PretestView";
 import InstallView from "./InstallView";
+import FieldImport from "./FieldImport";
 import DailyReport from "./DailyReport";
 import FaultsView from "./FaultsView";
 import MaterialsView from "./MaterialsView";
@@ -48,12 +49,13 @@ export default function Workspace({ getFile, fileKey, report, userEmail, notice,
   const [focusHandle, setFocusHandle] = useState<string | null>(null);
   const [exporting, setExporting] = useState<ExcelKind | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
 
-  async function download(kind: ExcelKind) {
+  async function download(kind: ExcelKind, xbox = "") {
     setExporting(kind);
     setExportError(null);
     try {
-      const { blob, filename } = await exportExcel(await getFile(), cores.entries, kind, pretest.byXBox(), installs.installs);
+      const { blob, filename } = await exportExcel(await getFile(), cores.entries, kind, pretest.byXBox(), installs.installs, xbox);
       saveBlob(blob, filename);
     } catch (e) {
       setExportError(e instanceof Error ? e.message : "Unexpected error");
@@ -133,6 +135,9 @@ export default function Workspace({ getFile, fileKey, report, userEmail, notice,
               onShowOnMap={(handle) => openMap({ handle })}
               onDownload={() => void download("progress")}
               downloading={exporting === "progress"}
+              onContractor={(xbox) => void download("contractor", xbox)}
+              contractorBusy={exporting === "contractor"}
+              onImport={() => setImporting(true)}
             />
           )}
           {view === "pretest" && (
@@ -161,6 +166,16 @@ export default function Workspace({ getFile, fileKey, report, userEmail, notice,
         </main>
         <BottomNav view={view} onChange={setView} faults={faults.open.length} />
       </div>
+      {importing && (
+        <FieldImport
+          report={report}
+          drawingId={cores.drawingId}
+          cores={cores.entries}
+          installs={installs.installs}
+          readings={pretest.readings}
+          onClose={() => setImporting(false)}
+        />
+      )}
     </div>
   );
 }

@@ -713,19 +713,29 @@ function xlsx(sheets) {
   const files = [
     ["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`],
     ["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-    ["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${x(String(s.name).replace(/[\[\]:*?\/\\]/g, "-").slice(0, 31) || "Sheet" + (i + 1))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`],
+    ["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${x(String(s.name).replace(/[\[\]:*?\/\\]/g, "-").slice(0, 31) || "Sheet" + (i + 1))}" sheetId="${i + 1}"${s.hidden ? ' state="hidden"' : ""} r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`],
     ["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
     ["xl/styles.xml", styles],
     ...sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s)]),
   ];
   return zip(files);
 }
+// Rows the website reads back when this Excel is uploaded (Installation -> Upload field Excel).
+// Hidden sheet "_sync": one row per thing recorded on site, with the time it was recorded.
+function syncSheet(xs) {
+  const inX = new Set(xs), rows = [["kind", "key", "a", "b", "c", "d", "updated"],
+    ["meta", D.key, D.title, new Date().toISOString(), 1, xs.join(","), ""]];
+  for (const b of B) { const e = S.b[b.id]; if (e && inX.has(b.xb)) rows.push(["b", b.id, e.s || "", e.c ?? "", e.f ?? "", e.n || "", e.t || ""]); }
+  for (const d of DV) { const e = S.i[d.key]; if (e && inX.has(d.xb) && (e.s || e.c || e.a != null || e.n)) rows.push(["i", d.key, e.s || "", e.c || "", e.a ?? "", e.n || "", e.t || ""]); }
+  for (const x of xs) for (const [f, v] of Object.entries(S.p[x] || {})) if (v != null && v !== "") rows.push(["p", x, +f, +v, "", "", ""]);
+  return { name: "_sync", hidden: true, rows, widths: [6, 22, 14, 12, 10, 30, 24] };
+}
 function exportProgress() {
   const H = (a) => a.map((v) => [v, 1]);
   const IS = { installed: ["اتركب", 2], problem: ["مشكلة", 3] };
   const ist = (v) => IS[v] || ["لسه", 5];
   const xs = [...new Set(DV.filter(installable).map((d) => d.xb).concat(B.map((b) => b.xb)))].filter(Boolean)
-    .sort((a, b) => (parseInt(a.slice(1)) || 999) - (parseInt(b.slice(1)) || 999));
+    .sort((a, b) => (parseInt(a.slice(1)) || 999) - (parseInt(b.slice(1)) || 999)).filter((x) => !onlyX || x === onlyX);
   const sum = [H(["X-Box", "Buildings", "Cores done", "No cores", "Cores opened", "Boxes", "Boxes in", "Cables in", "Cable design (m)", "Cable used (m)", "Problems"])];
   const tot = Array(10).fill(0);
   const sheets = [];
@@ -759,9 +769,9 @@ function exportProgress() {
   }
   sum.push([], [["Total", 7], ...tot.map((v) => [v, 7])], [], [`${D.title} · ${new Date().toISOString().slice(0, 10)} · من الموبايل`]);
   const boxes = [H(["X-Box", "Box", "building id", "Floor", "Type", "Box", "Cable design (m)", "Cable actual (m)", "Cable", "Note", "Updated"])];
-  for (const d of DV) if (installable(d)) { const i = S.i[d.key] || {}; boxes.push([d.xb, d.n, (byH.get(d.bl) || {}).id || "", d.fl || "", d.kind || ROLE[d.k], ist(i.s), design(d) ?? "", i.a ?? "", ist(i.c), i.n || "", i.t || ""]); }
-  const blob = xlsx([{ name: "Summary", rows: sum, widths: [10, 10, 11, 9, 12, 9, 9, 10, 14, 13, 9] }, ...sheets, { name: "Boxes", rows: boxes, widths: [9, 11, 14, 7, 12, 10, 12, 12, 10, 30, 20] }]);
-  const name = D.title.replace(/\.dxf$/i, "") + "_site_progress_" + new Date().toISOString().slice(0, 10) + ".xlsx";
+  for (const d of DV) if (installable(d) && xs.includes(d.xb)) { const i = S.i[d.key] || {}; boxes.push([d.xb, d.n, (byH.get(d.bl) || {}).id || "", d.fl || "", d.kind || ROLE[d.k], ist(i.s), design(d) ?? "", i.a ?? "", ist(i.c), i.n || "", i.t || ""]); }
+  const blob = xlsx([{ name: "Summary", rows: sum, widths: [10, 10, 11, 9, 12, 9, 9, 10, 14, 13, 9] }, ...sheets, { name: "Boxes", rows: boxes, widths: [9, 11, 14, 7, 12, 10, 12, 12, 10, 30, 20] }, syncSheet(xs)]);
+  const name = D.title.replace(/\.dxf$/i, "") + (onlyX ? "_" + onlyX : "") + "_site_" + new Date().toISOString().slice(0, 10) + ".xlsx";
   const file = new File([blob], name, { type: blob.type });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: name }).catch(() => {}); return; }
   saveFile(blob, name);
@@ -912,7 +922,8 @@ function pageSummary() {
       ${f.length ? `<div class="card" style="padding:4px 12px"><div class="list">${f.map((d) => `<button data-box="${d.h}"><span>⚠ <b>${esc(d.key)}</b></span><small>${esc((S.f[d.key].n || "").slice(0, 30))}</small></button>`).join("")}</div></div>` : ""}
     </div>
     <div style="padding:0 12px">
-      <button class="btn blue" id="prog">⬇ ملف Excel: الكور والبوكسات والكابلات</button>
+      <button class="btn blue" id="prog">⬇ تنزيل Excel · ${onlyX ? esc(onlyX) + " لوحدها" : "كل الـ X"}</button>
+      <div class="sub" style="margin-top:6px;line-height:1.7">فيه الكور والكابلات الفعلية واللي في الرسمة والمشاكل. اختار X من فوق عشان تنزّلها لوحدها.<br>ارفعه على الموقع من صفحة <b>Installation</b> ← <b>رفع Excel الموبايل</b> وكل اللي سجلته هيتنقل.</div>
       <button class="btn ghost" id="csv">⬇ تصدير CSV</button>
       <div class="two"><button class="btn ghost" id="bk-out">💾 نسخة من شغلي</button><button class="btn ghost" id="bk-in">📥 رجّع نسخة</button></div>
       ${window.FTTH_APP ? `<button class="btn ghost" id="app-home">📂 الرسومات · إضافة رسمة جديدة</button>` : D.app_url ? `<a class="btn ghost" href="${esc(D.app_url)}" style="display:block;text-align:center;text-decoration:none">📲 افتح تطبيق FTTH (أسرع ويتثبت على الموبايل)</a>` : ""}

@@ -15,6 +15,8 @@ from engine.offline_html import build_offline_html
 from engine.pretest import build_pretest_excel
 from engine.materials_tracker import build_tracker_excel
 from engine.progress_workbook import build_progress_excel
+from engine.contractor_workbook import build_contractor_excel
+from engine.field_import import NotFieldExcel, read_field_excel
 from engine.cores_workbook import build_cores_excel
 from engine.excel_export import build_excel
 from engine.report import build_report
@@ -185,6 +187,43 @@ def export_progress(file: UploadFile = File(...), cores: str = Form("{}"), insta
         media_type=XLSX_MIME,
         headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"},
     )
+
+
+@app.post("/export-contractor")
+def export_contractor(file: UploadFile = File(...), cores: str = Form("{}"), installs: str = Form("{}"),
+                      pretest: str = Form("{}"), xbox: str = Form("")):
+    """Contractor sheet for one X-Box (or all): cores opened, boxes and cables installed with actual
+    vs drawing length, problems and pretest."""
+    typed, done, readings = _parse_cores(cores) or {}, _parse_installs(installs), _parse_pretest(pretest)
+    xs = [x.strip() for x in xbox.split(",") if x.strip()]
+
+    def build(path):
+        try:
+            return build_contractor_excel(path, typed, done, readings, xs, title=Path(file.filename).stem)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=f"{xbox} is not in this drawing") from e
+
+    data = run_on_dxf(read_upload(file), build)
+    name = f"{Path(file.filename).stem}_{'_'.join(xs) or 'all_X'}_contractor.xlsx"
+    return Response(
+        content=data,
+        media_type=XLSX_MIME,
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"},
+    )
+
+
+@app.post("/import-field")
+def import_field(file: UploadFile = File(...)):
+    """Read the Excel exported from the offline copy / phone app (its hidden _sync sheet)."""
+    content = file.file.read(20 * 1024 * 1024 + 1)
+    if content[:2] == b"\x1f\x8b":
+        content = _gunzip(content)
+    if not content or len(content) > 20 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Empty or too large (over 20 MB)")
+    try:
+        return read_field_excel(content)
+    except NotFieldExcel as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.post("/export-tracker")

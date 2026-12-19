@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   AppWindow,
+  HardHat,
   Check,
   ChevronDown,
   ClipboardList,
@@ -43,6 +44,7 @@ const DOWNLOADS: { kind: ExcelKind; label: string; hint: string; icon: typeof Fi
   { kind: "bom", label: "Materials (BOM)", hint: "Boxes by type + cable metres per X-Box", icon: Package },
   { kind: "progress", label: "Site progress", hint: "Cores + every box & cable installed, per X-Box and building", icon: ClipboardCheck },
   { kind: "tracker", label: "Materials tracker", hint: "Per X-Box: required vs installed, % done, missing", icon: ClipboardCheck },
+  { kind: "contractor", label: "Contractor sheet (all X)", hint: "Cores, cables actual vs drawing, problems · one X: Installation page", icon: HardHat },
   { kind: "pretest", label: "Pretest Excel", hint: "Every X-Box fiber: hub, links, reading, pass / fail", icon: Gauge },
   { kind: "offline", label: "Offline copy (HTML)", hint: "One file for the phone, works with no internet", icon: Smartphone },
 ];

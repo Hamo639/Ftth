@@ -178,7 +178,7 @@ export async function analyzeDxf(file: File): Promise<Report> {
 }
 
 /** What the download menu can produce. */
-export type ExcelKind = "field" | "cores" | "progress" | "dxf" | "bom" | "tracker" | "offline" | "pretest";
+export type ExcelKind = "field" | "cores" | "progress" | "dxf" | "bom" | "tracker" | "offline" | "pretest" | "contractor";
 
 const DOWNLOAD: Record<ExcelKind, { path: string; suffix: string }> = {
   field: { path: "/export", suffix: "_field.xlsx" },
@@ -189,6 +189,7 @@ const DOWNLOAD: Record<ExcelKind, { path: string; suffix: string }> = {
   pretest: { path: "/export-pretest", suffix: "_pretest.xlsx" },
   tracker: { path: "/export-tracker", suffix: "_materials_tracker.xlsx" },
   progress: { path: "/export-progress", suffix: "_site_progress.xlsx" },
+  contractor: { path: "/export-contractor", suffix: "_contractor.xlsx" },
 };
 
 export async function exportExcel(
@@ -197,6 +198,7 @@ export async function exportExcel(
   kind: ExcelKind = "field",
   pretest: Record<string, Record<string, number>> = {}, // X-Box -> fiber -> reading
   installs: Record<string, unknown> = {}, // "X34/H2L1B3" -> box & cable install
+  xbox = "", // contractor sheet: one X-Box ("" = all)
 ): Promise<{ blob: Blob; filename: string }> {
   const { path, suffix } = DOWNLOAD[kind];
   const fields: Record<string, string> =
@@ -212,6 +214,8 @@ export async function exportExcel(
               // the phone file links to the installable field app (only when the site runs on https)
               app_url: typeof window !== "undefined" && window.location.protocol === "https:" ? `${window.location.origin}/field/index.html` : "",
             }
+          : kind === "contractor"
+            ? { cores: JSON.stringify(cores), installs: JSON.stringify(installs), pretest: JSON.stringify(pretest), xbox }
           : kind === "progress"
             ? { cores: JSON.stringify(cores), installs: JSON.stringify(installs) }
           : { cores: JSON.stringify(cores) };
@@ -220,4 +224,38 @@ export async function exportExcel(
   const match = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
   const filename = match ? decodeURIComponent(match[1]) : `${file.name.replace(/\.dxf$/i, "")}${suffix}`;
   return { blob: await res.blob(), filename };
+}
+
+/** What the Excel exported from the offline copy / phone app carries (its hidden _sync sheet). */
+export interface FieldExcel {
+  drawing_key: string;
+  title: string;
+  exported: string;
+  xs: string[];
+  buildings: Record<string, { status: string; cores: number | null; floors: number | null; note: string; updated: string }>;
+  installs: Record<
+    string,
+    { status: "installed" | "problem" | null; cableStatus: "installed" | "problem" | null; cableActual: number | null; note: string; updatedAt: string }
+  >;
+  pretest: Record<string, Record<string, number>>;
+  skipped: number;
+}
+
+export async function readFieldExcel(file: File): Promise<FieldExcel> {
+  const body = new FormData();
+  body.append("file", file, file.name);
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/import-field`, { method: "POST", body });
+  } catch {
+    throw new Error(`Cannot reach the analysis server (${API_URL}).`);
+  }
+  if (!res.ok) {
+    const detail = await res
+      .json()
+      .then((d) => d.detail)
+      .catch(() => null);
+    throw new Error(typeof detail === "string" ? detail : `Server error (${res.status})`);
+  }
+  return res.json();
 }

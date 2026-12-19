@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Cable, ChevronDown, Download, Loader2, MapPin, Package, Search, TriangleAlert } from "lucide-react";
+import { Cable, ChevronDown, Download, FileUp, HardHat, Loader2, MapPin, Package, Search, TriangleAlert } from "lucide-react";
 import type { MapBuilding, MapDevice, Report } from "@/lib/api";
 import { xboxNumber } from "@/lib/geo";
 import {
@@ -50,11 +50,24 @@ interface InstallViewProps {
   onShowOnMap: (handle: string) => void;
   onDownload: () => void;
   downloading: boolean;
+  onContractor: (xbox: string) => void; // "" = all X-Boxes
+  contractorBusy: boolean;
+  onImport: () => void;
   initialX?: string | null;
 }
 
 /** Boxes and cables to install, X-Box by X-Box, building by building. */
-export default function InstallView({ report, installs, onShowOnMap, onDownload, downloading, initialX }: InstallViewProps) {
+export default function InstallView({
+  report,
+  installs,
+  onShowOnMap,
+  onDownload,
+  downloading,
+  onContractor,
+  contractorBusy,
+  onImport,
+  initialX,
+}: InstallViewProps) {
   const { map } = report;
   const all = useMemo(() => map.devices.filter(isInstallable), [map.devices]);
   const xboxes = useMemo(
@@ -134,15 +147,36 @@ export default function InstallView({ report, installs, onShowOnMap, onDownload,
             البوكسات والكابلات اللي بتتركب، منطقة منطقة وعمارة عمارة. علّم «بوكس» و«كابل»، واكتب الطول الفعلي لو اختلف.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onDownload}
-          disabled={downloading}
-          className="flex shrink-0 items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-60"
-        >
-          {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-          Excel
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={onImport}
+            title="Excel exported from the offline copy / phone app"
+            className="flex shrink-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+          >
+            <FileUp className="h-4 w-4 text-blue-600" />
+            رفع Excel الموبايل
+          </button>
+          <button
+            type="button"
+            onClick={() => onContractor(x === "all" ? "" : x)}
+            disabled={contractorBusy}
+            title="Cores, actual vs drawing cable, problems — for the contractor"
+            className="flex shrink-0 items-center gap-2 rounded-lg bg-amber-500 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-amber-600 disabled:opacity-60"
+          >
+            {contractorBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <HardHat className="h-4 w-4" />}
+            شيت المقاول · {x === "all" ? "كل الـ X" : x}
+          </button>
+          <button
+            type="button"
+            onClick={onDownload}
+            disabled={downloading}
+            className="flex shrink-0 items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-60"
+          >
+            {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            Excel
+          </button>
+        </div>
       </div>
 
       {installs.error && (
