@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import NetworkExplorer from "@/components/NetworkExplorer";
-import { type ExcelKind, exportExcel, type Report } from "@/lib/api";
+import { type ExcelKind, exportExcel, type Report, type SheetStyle } from "@/lib/api";
 import { useCores } from "@/lib/cores";
 import { supabase } from "@/lib/supabase";
 import CoresView from "./CoresView";
@@ -51,11 +51,11 @@ export default function Workspace({ getFile, fileKey, report, userEmail, notice,
   const [exportError, setExportError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
 
-  async function download(kind: ExcelKind, xbox = "") {
+  async function download(kind: ExcelKind, xbox = "", style: SheetStyle = "simple") {
     setExporting(kind);
     setExportError(null);
     try {
-      const { blob, filename } = await exportExcel(await getFile(), cores.entries, kind, pretest.byXBox(), installs.installs, xbox);
+      const { blob, filename } = await exportExcel(await getFile(), cores.entries, kind, pretest.byXBox(), installs.installs, xbox, style);
       saveBlob(blob, filename);
     } catch (e) {
       setExportError(e instanceof Error ? e.message : "Unexpected error");
@@ -71,6 +71,9 @@ export default function Workspace({ getFile, fileKey, report, userEmail, notice,
   }
 
   const opened = Object.values(cores.entries).filter((e) => e.opened).length;
+  const xboxes = [...new Set(report.map.devices.map((d) => d.xbox).filter((v) => /^X\d+$/.test(v)))].sort(
+    (a, b) => Number(a.slice(1)) - Number(b.slice(1)),
+  );
 
   return (
     <div className="flex h-dvh bg-slate-50 text-slate-900">
@@ -89,7 +92,8 @@ export default function Workspace({ getFile, fileKey, report, userEmail, notice,
           userEmail={userEmail}
           sync={cores.state}
           syncError={cores.error}
-          onExport={download}
+          onExport={(kind, xbox, style) => void download(kind, xbox, style)}
+          xboxes={xboxes}
           exporting={exporting}
           exportError={exportError}
         />
@@ -133,10 +137,8 @@ export default function Workspace({ getFile, fileKey, report, userEmail, notice,
               report={report}
               installs={installs}
               onShowOnMap={(handle) => openMap({ handle })}
-              onDownload={() => void download("progress")}
-              downloading={exporting === "progress"}
-              onContractor={(xbox) => void download("contractor", xbox)}
-              contractorBusy={exporting === "contractor"}
+              onReport={(xbox, style) => void download("report", xbox, style)}
+              reportBusy={exporting === "report"}
               onImport={() => setImporting(true)}
             />
           )}
@@ -154,10 +156,8 @@ export default function Workspace({ getFile, fileKey, report, userEmail, notice,
           {view === "materials" && (
             <MaterialsView
               report={report}
-              onDownload={() => void download("bom")}
-              downloading={exporting === "bom"}
-              onTracker={() => void download("tracker")}
-              trackerBusy={exporting === "tracker"}
+              onDownload={(xbox, style) => void download("materials", xbox, style)}
+              downloading={exporting === "materials"}
             />
           )}
           {view === "report" && (

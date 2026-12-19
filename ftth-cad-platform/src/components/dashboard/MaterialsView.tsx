@@ -7,20 +7,17 @@ import {
   Cable,
   CheckCircle2,
   ChevronDown,
-  ClipboardCheck,
   Download,
   Info,
   Loader2,
   Network,
   Waypoints,
 } from "lucide-react";
-import type { BomItem, DataCheck, Report } from "@/lib/api";
+import type { BomItem, DataCheck, Report, SheetStyle } from "@/lib/api";
 
 interface MaterialsViewProps {
   report: Report;
-  onDownload: () => void;
-  onTracker: () => void;
-  trackerBusy: boolean;
+  onDownload: (xbox: string, style: SheetStyle) => void; // "" = all X-Boxes
   downloading: boolean;
 }
 
@@ -114,7 +111,7 @@ function Card({ icon: Icon, label, value, sub }: { icon: typeof Boxes; label: st
   );
 }
 
-export default function MaterialsView({ report, onDownload, downloading, onTracker, trackerBusy }: MaterialsViewProps) {
+export default function MaterialsView({ report, onDownload, downloading }: MaterialsViewProps) {
   const bom = report.bom;
   const [x, setX] = useState<string>("all");
 
@@ -165,25 +162,28 @@ export default function MaterialsView({ report, onDownload, downloading, onTrack
               </option>
             ))}
           </select>
-          <button
-            type="button"
-            onClick={onDownload}
-            disabled={downloading}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-60"
-          >
-            {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-            Excel
-          </button>
-          <button
-            type="button"
-            onClick={onTracker}
-            disabled={trackerBusy}
-            title="One sheet per X-Box: required vs installed, % done, what is missing"
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-60"
-          >
-            {trackerBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ClipboardCheck className="h-4 w-4" />}
-            Tracker
-          </button>
+          <div className="flex overflow-hidden rounded-lg shadow-sm" title="Required from the drawing vs installed on site vs missing">
+            <span className="flex items-center gap-1.5 bg-blue-700 px-3 py-2 text-sm font-medium text-white">
+              {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              Excel · {x === "all" ? "all X" : x}
+            </span>
+            {(
+              [
+                ["simple", "مبسط"],
+                ["detailed", "مفصل"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                disabled={downloading}
+                onClick={() => onDownload(x === "all" ? "" : x, id)}
+                className="border-r border-blue-500 bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-60"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 

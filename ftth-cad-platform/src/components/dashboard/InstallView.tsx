@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Cable, ChevronDown, Download, FileUp, HardHat, Loader2, MapPin, Package, Search, TriangleAlert } from "lucide-react";
-import type { MapBuilding, MapDevice, Report } from "@/lib/api";
+import { Cable, ChevronDown, Download, FileUp, Loader2, MapPin, Package, Search, TriangleAlert } from "lucide-react";
+import type { MapBuilding, MapDevice, Report, SheetStyle } from "@/lib/api";
 import { xboxNumber } from "@/lib/geo";
 import {
   designLength,
@@ -48,10 +48,8 @@ interface InstallViewProps {
   report: Report;
   installs: InstallsApi;
   onShowOnMap: (handle: string) => void;
-  onDownload: () => void;
-  downloading: boolean;
-  onContractor: (xbox: string) => void; // "" = all X-Boxes
-  contractorBusy: boolean;
+  onReport: (xbox: string, style: SheetStyle) => void; // "" = all X-Boxes
+  reportBusy: boolean;
   onImport: () => void;
   initialX?: string | null;
 }
@@ -61,10 +59,8 @@ export default function InstallView({
   report,
   installs,
   onShowOnMap,
-  onDownload,
-  downloading,
-  onContractor,
-  contractorBusy,
+  onReport,
+  reportBusy,
   onImport,
   initialX,
 }: InstallViewProps) {
@@ -157,25 +153,28 @@ export default function InstallView({
             <FileUp className="h-4 w-4 text-blue-600" />
             رفع Excel الموبايل
           </button>
-          <button
-            type="button"
-            onClick={() => onContractor(x === "all" ? "" : x)}
-            disabled={contractorBusy}
-            title="Cores, actual vs drawing cable, problems — for the contractor"
-            className="flex shrink-0 items-center gap-2 rounded-lg bg-amber-500 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-amber-600 disabled:opacity-60"
-          >
-            {contractorBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <HardHat className="h-4 w-4" />}
-            شيت المقاول · {x === "all" ? "كل الـ X" : x}
-          </button>
-          <button
-            type="button"
-            onClick={onDownload}
-            disabled={downloading}
-            className="flex shrink-0 items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-60"
-          >
-            {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-            Excel
-          </button>
+          <div className="flex overflow-hidden rounded-lg shadow-sm" title="Cores, boxes, cables actual vs drawing, problems">
+            <span className="flex items-center gap-1.5 bg-blue-700 px-3 py-2 text-sm font-semibold text-white">
+              {reportBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              تقرير {x === "all" ? "كل الـ X" : x}
+            </span>
+            {(
+              [
+                ["simple", "مبسط"],
+                ["detailed", "مفصل"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                disabled={reportBusy}
+                onClick={() => onReport(x === "all" ? "" : x, id)}
+                className="border-r border-blue-500 bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-60"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

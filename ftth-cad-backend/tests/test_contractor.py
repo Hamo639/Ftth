@@ -11,25 +11,29 @@ from tests.test_generic_loader import generic_dxf  # noqa: F401  (pytest fixture
 from tests.test_progress import _drawing
 
 
-def test_contractor_one_x():
+def test_contractor_one_sheet():
     installs = {"X1/H1L1B1": {"status": "installed", "cableStatus": "installed", "cableActual": 35},
                 "X1/H1L1B2": {"status": "problem", "cableStatus": "problem", "note": "door locked"}}
     cores = {"A-1": {"status": "done", "cores": 6}, "B-2": {"status": "blocked", "issues": ["مقفولة"], "note": "مسافر"}}
     wb = openpyxl.load_workbook(BytesIO(contractor_workbook(_drawing(), cores, installs, {}, ["X1"], "t")))
-    assert wb.sheetnames == ["الملخص", "العماير", "البوكسات والكابلات", "المشاكل"]
-    assert wb["الملخص"].sheet_view.rightToLeft
-    values = [[c.value for c in r] for r in wb["الملخص"].iter_rows()]
-    row = next(r for r in values if r[0] == "X1")
-    assert row[1:4] == [2, 1, 0] and row[5] == 6          # buildings, cores done, no cores, cores opened
-    assert row[6:8] == [2, 1] and row[9] == 1             # boxes, boxes in, cables in
-    assert row[11:14] == [20, 35, 15]                     # drawing m of installed cables, actual m, difference
-    assert row[15:17] == [1, 1]                           # box/cable problems, blocked buildings
-    boxes = [[c.value for c in r] for r in wb["البوكسات والكابلات"].iter_rows(min_row=5)]
-    assert boxes[0][1] == "H1L1B1" and boxes[0][6] == "اتركب" and boxes[0][7:10] == [20, 35, 15]
-    problems = [[c.value for c in r] for r in wb["المشاكل"].iter_rows(min_row=5)]
-    kinds = sorted(p[1] for p in problems)
+    assert wb.sheetnames == ["X1"]
+    ws = wb.active
+    assert ws.sheet_view.rightToLeft
+    rows = [[c.value for c in r] for r in ws.iter_rows()]
+    total = next(r for r in rows if r[0] == "X1")
+    assert total[1] == 2 and total[2].startswith("1 / 2") and total[3] == 6     # buildings, cores done, cores opened
+    assert total[4].startswith("1 / 2") and total[5].startswith("1 / 2")        # boxes in, cables in
+    assert total[6:9] == [20, 35, 15]                                          # drawing m, actual m, difference
+    a = next(i for i, r in enumerate(rows) if r[0] == "A-1")
+    assert rows[a][3] == "خلصت" and rows[a][4] == 6
+    box = rows[a + 1]
+    assert box[0].strip() == "H1L1B1" and box[5:10] == ["اتركب", "اتركب", 20, 35, 15]
+    bad = rows[a + 2]
+    assert bad[0].strip() == "H1L1B2" and bad[5] == "مشكلة" and bad[10] == "door locked"
+    p = next(i for i, r in enumerate(rows) if r[0] and str(r[0]).startswith("المشاكل المفتوحة"))
+    kinds = sorted(r[2] for r in rows[p + 2:] if r[2] in ("بوكس", "كابل", "عمارة"))
     assert kinds == ["بوكس", "عمارة", "كابل"]
-    assert any("مقفولة" in (p[4] or "") and "مسافر" in p[4] for p in problems)
+    assert any(r[10] and "مقفولة" in r[10] and "مسافر" in r[10] for r in rows[p + 2:])
 
 
 def test_contractor_endpoint(generic_dxf):
@@ -38,7 +42,7 @@ def test_contractor_endpoint(generic_dxf):
         r = client.post("/export-contractor", files={"file": ("g.dxf", f, "application/octet-stream")},
                         data={"installs": json.dumps({"X1/x": {"status": "installed"}}), "xbox": ""})
     assert r.status_code == 200, r.text
-    assert "_all_X_contractor.xlsx" in r.headers["content-disposition"]
+    assert "_all_X_report.xlsx" in r.headers["content-disposition"]
     with open(generic_dxf, "rb") as f:
         bad = client.post("/export-contractor", files={"file": ("g.dxf", f, "application/octet-stream")}, data={"xbox": "X99"})
     assert bad.status_code == 400
@@ -75,3 +79,67 @@ def test_import_endpoint():
     assert r.status_code == 200 and r.json()["installs"]
     bad = client.post("/import-field", files={"file": ("x.xlsx", b"not excel", "application/octet-stream")})
     assert bad.status_code == 400
+
+
+def test_materials_per_x():
+    from engine.materials_workbook import materials_workbook
+    installs = {"X1/H1L1B1": {"status": "installed", "cableStatus": "installed", "cableActual": 35},
+                "X1/H1L1B2": {"status": "problem"}}
+    wb = openpyxl.load_workbook(BytesIO(materials_workbook(_drawing(), installs, ["X1"], "t")))
+    assert wb.sheetnames == ["X1"] and wb["X1"].sheet_view.rightToLeft
+    rows = {r[1]: r for r in ([c.value for c in row] for row in wb["X1"].iter_rows(min_row=9)) if r[1]}
+    sub = next(v for k, v in rows.items() if "Sub box" in k)
+    end = next(v for k, v in rows.items() if "End box" in k)
+    assert sub[3:7] == [1, 1, None, 0] and sub[8] == "تم ✓"
+    assert end[3:7] == [1, 0, 1, 1] and end[8].startswith("لسه")
+    cable20 = rows["Single-core FastConnect cable · 20 m"]
+    assert cable20[3:5] == [1, 1]
+
+
+def test_materials_endpoint(generic_dxf):
+    client = TestClient(app)
+    with open(generic_dxf, "rb") as f:
+        r = client.post("/export-materials", files={"file": ("g.dxf", f, "application/octet-stream")}, data={"xbox": ""})
+    assert r.status_code == 200, r.text
+    assert "_materials.xlsx" in r.headers["content-disposition"]
+
+
+def test_simple_report_and_materials():
+    from engine.simple_workbook import simple_materials, simple_report
+    installs = {"X1/H1L1B1": {"status": "installed", "cableStatus": "installed", "cableActual": 35},
+                "X1/H1L1B2": {"status": "problem", "note": "door locked"}}
+    cores = {"A-1": {"status": "done", "cores": 6}}
+    wb = openpyxl.load_workbook(BytesIO(simple_report(_drawing(), cores, installs, {}, ["X1"], "t")))
+    assert wb.sheetnames == ["X1"]
+    rows = [[c.value for c in r] for r in wb["X1"].iter_rows()]
+    a = next(r for r in rows if r[0] == "A-1")
+    assert a[2] == "خلصت ✓" and a[3] == 6 and a[4] == "1 / 2" and a[5] == "1 / 1" or a[5] == "1 / 2"
+    assert "door locked" in (a[7] or "")
+    m = openpyxl.load_workbook(BytesIO(simple_materials(_drawing(), installs, ["X1"], "t")))
+    items = {r[0]: r for r in ([c.value for c in row] for row in m["X1"].iter_rows(min_row=9)) if r[0]}
+    assert any(k.startswith("بوكس Sub") and v[4] == "تم ✓" for k, v in items.items())
+    assert any(k.startswith("كابل Single-core") for k in items)
+
+
+def test_report_style_switch(generic_dxf):
+    client = TestClient(app)
+    with open(generic_dxf, "rb") as f:
+        r = client.post("/export-report", files={"file": ("g.dxf", f, "application/octet-stream")}, data={"style": "simple"})
+    assert r.status_code == 200, r.text
+    assert "_report_simple.xlsx" in r.headers["content-disposition"]
+
+
+def test_te_sheet_rows():
+    from engine.te_sheet import te_type, te_workbook
+    assert te_type("Sub 70:30") == "HW-QuickODN-FAT(8C Subbox 70:30)" and te_type("End 1:8") == "HW-QuickODN-FAT(8C Endbox)"
+    assert te_type("Closure 7:3") == "Full FastConnect closure（30：70）" and te_type("Hub") == "HW-Hubbox"
+    installs = {"X1/H1L1B1": {"status": "installed", "cableStatus": "installed", "cableActual": 35},
+                "X1/H1L1B2": {"status": "problem", "note": "door locked"}}
+    ws = openpyxl.load_workbook(BytesIO(te_workbook(_drawing(), installs, ["X1"])))["X1"]
+    rows = [[c.value for c in r] for r in ws.iter_rows()]
+    assert rows[0][:3] == ["HUB", "FAT Name", "building id"] and rows[1][0] == "البيانات الخاصه ب X1"
+    b1 = next(r for r in rows if r[1] == "H1L1B1")
+    assert b1[2] == "A-1" and b1[5:7] == [20, 35]
+    b2 = next(r for r in rows if r[1] == "H1L1B2")
+    assert b2[6] is None and "door locked" in b2[7]
+    assert rows[-1][4:7] == ["Total", 60, 35]

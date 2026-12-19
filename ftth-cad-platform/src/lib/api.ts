@@ -178,7 +178,10 @@ export async function analyzeDxf(file: File): Promise<Report> {
 }
 
 /** What the download menu can produce. */
-export type ExcelKind = "field" | "cores" | "progress" | "dxf" | "bom" | "tracker" | "offline" | "pretest" | "contractor";
+export type ExcelKind = "field" | "cores" | "progress" | "dxf" | "bom" | "tracker" | "offline" | "pretest" | "contractor" | "report" | "materials";
+
+/** Report / materials sheets come in two styles: "simple" (big numbers, a row per building) and "detailed" (every box). */
+export type SheetStyle = "simple" | "detailed";
 
 const DOWNLOAD: Record<ExcelKind, { path: string; suffix: string }> = {
   field: { path: "/export", suffix: "_field.xlsx" },
@@ -189,7 +192,9 @@ const DOWNLOAD: Record<ExcelKind, { path: string; suffix: string }> = {
   pretest: { path: "/export-pretest", suffix: "_pretest.xlsx" },
   tracker: { path: "/export-tracker", suffix: "_materials_tracker.xlsx" },
   progress: { path: "/export-progress", suffix: "_site_progress.xlsx" },
-  contractor: { path: "/export-contractor", suffix: "_contractor.xlsx" },
+  contractor: { path: "/export-contractor", suffix: "_report.xlsx" },
+  report: { path: "/export-report", suffix: "_report.xlsx" },
+  materials: { path: "/export-materials", suffix: "_materials.xlsx" },
 };
 
 export async function exportExcel(
@@ -198,7 +203,8 @@ export async function exportExcel(
   kind: ExcelKind = "field",
   pretest: Record<string, Record<string, number>> = {}, // X-Box -> fiber -> reading
   installs: Record<string, unknown> = {}, // "X34/H2L1B3" -> box & cable install
-  xbox = "", // contractor sheet: one X-Box ("" = all)
+  xbox = "", // report / materials: one X-Box ("" = all)
+  style: SheetStyle = "simple", // report / materials: easy to read, or every detail
 ): Promise<{ blob: Blob; filename: string }> {
   const { path, suffix } = DOWNLOAD[kind];
   const fields: Record<string, string> =
@@ -214,8 +220,10 @@ export async function exportExcel(
               // the phone file links to the installable field app (only when the site runs on https)
               app_url: typeof window !== "undefined" && window.location.protocol === "https:" ? `${window.location.origin}/field/index.html` : "",
             }
-          : kind === "contractor"
-            ? { cores: JSON.stringify(cores), installs: JSON.stringify(installs), pretest: JSON.stringify(pretest), xbox }
+          : kind === "materials"
+            ? { installs: JSON.stringify(installs), xbox, style }
+          : kind === "contractor" || kind === "report"
+            ? { cores: JSON.stringify(cores), installs: JSON.stringify(installs), pretest: JSON.stringify(pretest), xbox, style }
           : kind === "progress"
             ? { cores: JSON.stringify(cores), installs: JSON.stringify(installs) }
           : { cores: JSON.stringify(cores) };

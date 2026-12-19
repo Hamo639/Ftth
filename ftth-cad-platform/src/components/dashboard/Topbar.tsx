@@ -4,13 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   AppWindow,
-  HardHat,
   Check,
   ChevronDown,
-  ClipboardList,
   CloudOff,
   Download,
-  FileSpreadsheet,
   FileText,
   FolderOpen,
   Layers,
@@ -18,11 +15,10 @@ import {
   LogOut,
   Package,
   Smartphone,
-  Gauge,
   ClipboardCheck,
 } from "lucide-react";
 import ThemeToggle from "@/components/theme/ThemeToggle";
-import type { ExcelKind } from "@/lib/api";
+import type { ExcelKind, SheetStyle } from "@/lib/api";
 import type { SyncState } from "@/lib/cores";
 
 interface TopbarProps {
@@ -32,21 +28,17 @@ interface TopbarProps {
   userEmail: string;
   sync: SyncState;
   syncError: string | null;
-  onExport: (kind: ExcelKind) => void;
+  onExport: (kind: ExcelKind, xbox: string, style: SheetStyle) => void;
+  xboxes: string[];
   exporting: ExcelKind | null;
   exportError: string | null;
 }
 
-const DOWNLOADS: { kind: ExcelKind; label: string; hint: string; icon: typeof FileText }[] = [
-  { kind: "cores", label: "Cores Excel", hint: "Summary + one sheet per X-Box", icon: ClipboardList },
-  { kind: "field", label: "Field Excel", hint: "Every box, building and floor", icon: FileSpreadsheet },
-  { kind: "dxf", label: "Simple drawing (DXF)", hint: "Coloured X-Box areas + building ids", icon: Layers },
-  { kind: "bom", label: "Materials (BOM)", hint: "Boxes by type + cable metres per X-Box", icon: Package },
-  { kind: "progress", label: "Site progress", hint: "Cores + every box & cable installed, per X-Box and building", icon: ClipboardCheck },
-  { kind: "tracker", label: "Materials tracker", hint: "Per X-Box: required vs installed, % done, missing", icon: ClipboardCheck },
-  { kind: "contractor", label: "Contractor sheet (all X)", hint: "Cores, cables actual vs drawing, problems · one X: Installation page", icon: HardHat },
-  { kind: "pretest", label: "Pretest Excel", hint: "Every X-Box fiber: hub, links, reading, pass / fail", icon: Gauge },
+const DOWNLOADS: { kind: ExcelKind; label: string; hint: string; icon: typeof FileText; perX?: boolean }[] = [
+  { kind: "report", label: "X report — everything", hint: "مبسط: شيت X بوكس بوكس (الرسمة والفعلي) · مفصل: الكور والعماير والمشاكل والـ Pretest", icon: ClipboardCheck, perX: true },
+  { kind: "materials", label: "Materials", hint: "المطلوب من الرسمة · اللي اتركب · الناقص · شيت لكل X", icon: Package, perX: true },
   { kind: "offline", label: "Offline copy (HTML)", hint: "One file for the phone, works with no internet", icon: Smartphone },
+  { kind: "dxf", label: "Simple drawing (DXF)", hint: "Coloured X-Box areas + building ids", icon: Layers },
 ];
 
 function SyncPill({ sync, error }: { sync: SyncState; error: string | null }) {
@@ -105,10 +97,13 @@ export default function Topbar({
   sync,
   syncError,
   onExport,
+  xboxes,
   exporting,
   exportError,
 }: TopbarProps) {
   const [menu, setMenu] = useState<"download" | "user" | null>(null);
+  const [dx, setDx] = useState(""); // X-Box for the per-X downloads ("" = all)
+  const [style, setStyle] = useState<SheetStyle>("simple");
   const close = () => setMenu(null);
   const downloadRef = useOutsideClose(menu === "download", close);
   const userRef = useOutsideClose(menu === "user", close);
@@ -168,14 +163,51 @@ export default function Topbar({
         </button>
         {menu === "download" && (
           <div className="absolute right-0 z-30 mt-2 w-[min(18rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-900/10">
-            {DOWNLOADS.map(({ kind, label, hint, icon: Icon }) => (
+            <label className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 pb-2.5 pt-1.5 text-xs font-medium text-slate-500">
+              X-Box
+              <select
+                value={dx}
+                onChange={(e) => setDx(e.target.value)}
+                className="rounded-md border border-slate-200 bg-white px-2 py-1 text-sm font-semibold text-slate-800"
+              >
+                <option value="">All X (sheet per X)</option>
+                {xboxes.map((x) => (
+                  <option key={x} value={x}>
+                    {x} only
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 text-xs font-medium text-slate-500">
+              Sheet
+              <div className="flex rounded-lg bg-slate-100 p-0.5" dir="rtl">
+                {(
+                  [
+                    ["simple", "مبسط · شيت X"],
+                    ["detailed", "مفصل · كل حاجة"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setStyle(id)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                      style === id ? "bg-white text-blue-700 shadow-sm" : "text-slate-500 hover:text-slate-700"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {DOWNLOADS.map(({ kind, label, hint, icon: Icon, perX }) => (
               <button
                 key={kind}
                 type="button"
                 disabled={exporting !== null}
                 onClick={() => {
                   close();
-                  onExport(kind);
+                  onExport(kind, perX ? dx : "", style);
                 }}
                 className="flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-slate-50 disabled:opacity-50"
               >
@@ -183,8 +215,15 @@ export default function Topbar({
                   {exporting === kind ? <Loader2 className="h-4 w-4 animate-spin" /> : <Icon className="h-4 w-4" />}
                 </span>
                 <span>
-                  <span className="block text-sm font-medium text-slate-900">{label}</span>
-                  <span className="block text-xs text-slate-500">{hint}</span>
+                  <span className="block text-sm font-medium text-slate-900">
+                    {label}
+                    {perX && (
+                      <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-700">
+                        {dx || "all X"} · {style === "simple" ? "مبسط" : "مفصل"}
+                      </span>
+                    )}
+                  </span>
+                  <span className="block text-xs text-slate-500" dir="auto">{hint}</span>
                 </span>
               </button>
             ))}

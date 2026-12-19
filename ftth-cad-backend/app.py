@@ -16,6 +16,9 @@ from engine.pretest import build_pretest_excel
 from engine.materials_tracker import build_tracker_excel
 from engine.progress_workbook import build_progress_excel
 from engine.contractor_workbook import build_contractor_excel
+from engine.materials_workbook import build_materials_excel
+from engine.simple_workbook import build_simple_materials
+from engine.te_sheet import build_te_excel
 from engine.field_import import NotFieldExcel, read_field_excel
 from engine.cores_workbook import build_cores_excel
 from engine.excel_export import build_excel
@@ -189,9 +192,30 @@ def export_progress(file: UploadFile = File(...), cores: str = Form("{}"), insta
     )
 
 
+@app.post("/export-materials")
+def export_materials(file: UploadFile = File(...), installs: str = Form("{}"), xbox: str = Form(""),
+                     style: str = Form("detailed")):
+    """Materials per X-Box: required from the drawing, installed from the site ticks, missing."""
+    done = _parse_installs(installs)
+    xs = [x.strip() for x in xbox.split(",") if x.strip()]
+
+    def build(path):
+        try:
+            make = build_simple_materials if style == "simple" else build_materials_excel
+            return make(path, done, xs, title=Path(file.filename).stem)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=f"{xbox} is not in this drawing") from e
+
+    data = run_on_dxf(read_upload(file), build)
+    name = f"{Path(file.filename).stem}_{'_'.join(xs) or 'all_X'}_materials{'_simple' if style == 'simple' else ''}.xlsx"
+    return Response(content=data, media_type=XLSX_MIME,
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
+
+
+@app.post("/export-report")
 @app.post("/export-contractor")
 def export_contractor(file: UploadFile = File(...), cores: str = Form("{}"), installs: str = Form("{}"),
-                      pretest: str = Form("{}"), xbox: str = Form("")):
+                      pretest: str = Form("{}"), xbox: str = Form(""), style: str = Form("detailed")):
     """Contractor sheet for one X-Box (or all): cores opened, boxes and cables installed with actual
     vs drawing length, problems and pretest."""
     typed, done, readings = _parse_cores(cores) or {}, _parse_installs(installs), _parse_pretest(pretest)
@@ -199,12 +223,14 @@ def export_contractor(file: UploadFile = File(...), cores: str = Form("{}"), ins
 
     def build(path):
         try:
+            if style == "simple":   # the team's X sheet: a row per box, design vs actual cable
+                return build_te_excel(path, done, xs)
             return build_contractor_excel(path, typed, done, readings, xs, title=Path(file.filename).stem)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=f"{xbox} is not in this drawing") from e
 
     data = run_on_dxf(read_upload(file), build)
-    name = f"{Path(file.filename).stem}_{'_'.join(xs) or 'all_X'}_contractor.xlsx"
+    name = f"{Path(file.filename).stem}_{'_'.join(xs) or 'all_X'}_report{'_simple' if style == 'simple' else ''}.xlsx"
     return Response(
         content=data,
         media_type=XLSX_MIME,

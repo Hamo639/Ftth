@@ -621,7 +621,6 @@ function exportCsv() {
   const blob = new Blob(["﻿" + rows.map((r) => r.map(q).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
   const name = D.title.replace(/\.dxf$/i, "") + "_field_" + new Date().toISOString().slice(0, 10) + ".csv";
   const file = new File([blob], name, { type: "text/csv" });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: name }).catch(() => {}); return; }
   saveFile(blob, name);
 }
 
@@ -697,26 +696,69 @@ function zip(files) {
 }
 // styles: 1 header, 2 green, 3 red, 4 amber, 5 grey, 6 muted text, 7 bold
 function xlsx(sheets) {
+  // sheet: { name, rows, widths, hidden?, rtl?, freeze? (rows kept on top, default 1), filter? (default true),
+  //          merges?: ["A1:K1"], heights?: {row: pt} }. A cell is a value or [value, style].
   const x = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const col = (i) => { let s = ""; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
-  const sheetXml = (sh) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${sh.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${sh.rows.map((row, r) => `<row r="${r + 1}">${row.map((cell, c) => {
-      if (cell == null) return ""; const [v, s] = Array.isArray(cell) ? cell : [cell, 0]; const ref = col(c) + (r + 1), st = s ? ` s="${s}"` : "";
-      if (v === "" || v == null) return s ? `<c r="${ref}"${st}/>` : "";
+  // a cell style can also be an object: { f: {b, i, sz, c}, bg: "hex", line: "row" | "head" | "box", h: "center" | "right", wrap }
+  const dyn = new Map();
+  const sid = (st) => { if (typeof st !== "object") return st; const k = JSON.stringify(st); if (!dyn.has(k)) dyn.set(k, { st, id: 18 + dyn.size }); return dyn.get(k).id; };
+  const sheetXml = (sh) => {
+    const fz = sh.freeze ?? 1;
+    const pane = fz ? `<pane ySplit="${fz}" topLeftCell="A${fz + 1}" activePane="bottomLeft" state="frozen"/>` : "";
+    const rows = sh.rows.map((row, r) => `<row r="${r + 1}"${sh.heights && sh.heights[r + 1] ? ` ht="${sh.heights[r + 1]}" customHeight="1"` : ""}>${row.map((cell, c) => {
+      if (cell == null) return ""; const [v, st1] = Array.isArray(cell) ? cell : [cell, 0]; const st0 = sid(st1); const ref = col(c) + (r + 1), st = st0 ? ` s="${st0}"` : "";
+      if (v === "" || v == null) return st0 ? `<c r="${ref}"${st}/>` : "";
       return typeof v === "number" ? `<c r="${ref}"${st}><v>${v}</v></c>` : `<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${x(v)}</t></is></c>`;
-    }).join("")}</row>`).join("")}</sheetData><autoFilter ref="A1:${col(sh.widths.length - 1)}${sh.rows.length}"/></worksheet>`;
+    }).join("")}</row>`).join("");
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"${sh.rtl ? ' rightToLeft="1"' : ""}${sh.rtl ? ' showGridLines="0"' : ""}>${pane}</sheetView></sheetViews><cols>${sh.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${rows}</sheetData>${sh.filter === false ? "" : `<autoFilter ref="A${fz || 1}:${col(sh.widths.length - 1)}${Math.max(sh.rows.length, (fz || 1) + 1)}"/>`}${sh.merges && sh.merges.length ? `<mergeCells count="${sh.merges.length}">${sh.merges.map((m) => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : ""}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+  };
   const fill = (c) => `<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/><bgColor indexed="64"/></patternFill></fill>`;
+  const font = (o) => `<font>${o.b ? "<b/>" : ""}${o.i ? "<i/>" : ""}<sz val="${o.sz || 11}"/>${o.c ? `<color rgb="FF${o.c}"/>` : ""}<name val="Calibri"/></font>`;
+  const FONTS = [{}, { b: 1, c: "FFFFFF" }, { c: "94A3B8" }, { b: 1 }, { b: 1, sz: 15, c: "1E3A8A" }, { i: 1, c: "64748B", sz: 10 }, { i: 1, c: "94A3B8" }];
+  const FILLS = ["D1FAE5", "FEE2E2", "FEF3C7", "F1F5F9", "1E3A8A", "E0ECFB", "334155", "DBEAFE"];   // fill ids 2..9
+  // style id -> [font, fill, border, horizontal]
+  const XF = [
+    [0, 0, 0, ""],        // 0 plain
+    [1, 6, 1, "center"],  // 1 header: white on navy
+    [0, 2, 1, "center"],  // 2 green
+    [0, 3, 1, "center"],  // 3 red
+    [0, 4, 1, "center"],  // 4 amber
+    [0, 5, 1, "center"],  // 5 grey
+    [2, 0, 1, "center"],  // 6 muted text
+    [3, 0, 1, "center"],  // 7 bold
+    [3, 7, 1, "right"],   // 8 building row, bold
+    [1, 8, 1, "right"],   // 9 dark band
+    [3, 9, 1, "center"],  // 10 total, bold on blue
+    [4, 0, 0, "right"],   // 11 title
+    [5, 0, 0, "right"],   // 12 note
+    [0, 7, 1, "center"],  // 13 building row
+    [0, 0, 1, "center"],  // 14 table cell
+    [0, 0, 1, "right"],   // 15 table text (notes)
+    [6, 0, 1, "center"],  // 16 assumed length: grey italic
+    [0, 7, 1, "right"],   // 17 building row text
+  ];
+  const sheetFiles = sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s)]);   // first: collects the style objects
+  const BORDERS = ["", `${["left", "right", "top", "bottom"].map((e) => `<${e} style="thin"><color rgb="FFCBD5E1"/></${e}>`).join("")}`,
+    `<left/><right/><top/><bottom style="thin"><color rgb="FFE2E8F0"/></bottom>`, `<left/><right/><top/><bottom style="medium"><color rgb="FFCBD5E1"/></bottom>`];
+  for (const { st } of dyn.values()) {
+    const fi = FONTS.length; FONTS.push(st.f || {});
+    let fl = 0; if (st.bg) { fl = FILLS.length + 2; FILLS.push(st.bg); }
+    XF.push([fi, fl, { box: 1, row: 2, head: 3 }[st.line] || 0, st.h || "center"]);
+  }
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FF94A3B8"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
-<fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill("D1FAE5")}${fill("FEE2E2")}${fill("FEF3C7")}${fill("F1F5F9")}${fill("1E3A8A")}</fills>
-<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="6" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="5" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+<fonts count="${FONTS.length}">${FONTS.map(font).join("")}</fonts>
+<fills count="${FILLS.length + 2}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${FILLS.map(fill).join("")}</fills>
+<borders count="${BORDERS.length}">${BORDERS.map((b) => `<border>${b || "<left/><right/><top/><bottom/>"}<diagonal/></border>`).join("")}</borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="${XF.length}">${XF.map(([f, fi, b, h]) => `<xf numFmtId="0" fontId="${f}" fillId="${fi}" borderId="${b}" xfId="0" applyFont="1" applyFill="1" applyBorder="1"${h ? ` applyAlignment="1"><alignment horizontal="${h}" vertical="center" wrapText="1"/></xf>` : "/>"}`).join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   const files = [
     ["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`],
     ["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
     ["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${x(String(s.name).replace(/[\[\]:*?\/\\]/g, "-").slice(0, 31) || "Sheet" + (i + 1))}" sheetId="${i + 1}"${s.hidden ? ' state="hidden"' : ""} r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`],
     ["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
     ["xl/styles.xml", styles],
-    ...sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s)]),
+    ...sheetFiles,
   ];
   return zip(files);
 }
@@ -730,51 +772,249 @@ function syncSheet(xs) {
   for (const x of xs) for (const [f, v] of Object.entries(S.p[x] || {})) if (v != null && v !== "") rows.push(["p", x, +f, +v, "", "", ""]);
   return { name: "_sync", hidden: true, rows, widths: [6, 22, 14, 12, 10, 30, 24] };
 }
-function exportProgress() {
-  const H = (a) => a.map((v) => [v, 1]);
-  const IS = { installed: ["اتركب", 2], problem: ["مشكلة", 3] };
-  const ist = (v) => IS[v] || ["لسه", 5];
-  const xs = [...new Set(DV.filter(installable).map((d) => d.xb).concat(B.map((b) => b.xb)))].filter(Boolean)
-    .sort((a, b) => (parseInt(a.slice(1)) || 999) - (parseInt(b.slice(1)) || 999)).filter((x) => !onlyX || x === onlyX);
-  const sum = [H(["X-Box", "Buildings", "Cores done", "No cores", "Cores opened", "Boxes", "Boxes in", "Cables in", "Cable design (m)", "Cable used (m)", "Problems"])];
-  const tot = Array(10).fill(0);
-  const sheets = [];
-  for (const x of xs) {
-    const first = (b) => ((boxesOf.get(b.h) || []).filter(installable).map((d) => d.n).sort((p, q) => p.localeCompare(q, "en", { numeric: true }))[0]) || "~";
-    const bl = B.filter((b) => b.xb === x).sort((p, q) => first(p).localeCompare(first(q), "en", { numeric: true })), bx = DV.filter((d) => installable(d) && d.xb === x);
-    const done = bl.filter((b) => ["done", "duct"].includes(statusOf(b.id)));
-    const cabled = bx.filter((d) => (S.i[d.key] || {}).c === "installed");
-    const row = [bl.length, done.length, bl.filter((b) => statusOf(b.id) === "no_cores").length, done.reduce((n, b) => n + ((S.b[b.id] || {}).c || 0), 0),
-      bx.length, bx.filter((d) => (S.i[d.key] || {}).s === "installed").length, cabled.length,
-      bx.reduce((n, d) => n + (design(d) || 0), 0), cabled.reduce((n, d) => n + ((S.i[d.key].a ?? design(d)) || 0), 0),
-      bx.filter((d) => [(S.i[d.key] || {}).s, (S.i[d.key] || {}).c].includes("problem")).length];
-    row.forEach((v, i) => (tot[i] += v)); sum.push([[x, 7], ...row]);
-    const rows = [H(["building id", "Box", "Floor", "Type", "Box", "Cable design (m)", "Cable actual (m)", "Difference (m)", "Cable", "Cores status", "Cores", "Floors", "Notes"])];
-    const placed = new Set();
-    for (const b of bl) {
-      const own = (boxesOf.get(b.h) || []).filter(installable).sort((p, q) => p.n.localeCompare(q.n, "en", { numeric: true }));
-      const e = S.b[b.id] || {};
-      rows.push([[b.id, 7], [own.length ? own.length + " box" : "—", 7], "", "", [own.length ? own.filter((d) => (S.i[d.key] || {}).s === "installed").length + "/" + own.length : "", 7],
-        own.reduce((n, d) => n + (design(d) || 0), 0) || "", "", "", [own.length ? own.filter((d) => (S.i[d.key] || {}).c === "installed").length + "/" + own.length : "", 7],
-        SA[statusOf(b.id)] || statusOf(b.id), e.c ?? "", b.fl || "", [b.name, e.n].filter(Boolean).join(" · ")]);
-      for (const d of own) { placed.add(d.key); rows.push(boxRow(d, "")); }
+// ---------- the Excel of the site: one sheet per X with everything ----------
+// Same layout as the website's "X report": totals, building by building with its boxes under it,
+// open problems, pretest, and the X materials (needed / installed / missing). Plus the hidden _sync
+// sheet the website reads back.
+const ALLX = () => [...new Set(DV.filter(installable).map((d) => d.xb).concat(B.map((b) => b.xb)))].filter((x) => /^X\d+$/.test(x))
+  .sort((a, b) => parseInt(a.slice(1)) - parseInt(b.slice(1)));
+const CORE_STYLE = { done: 2, duct: 13, no_cores: 5, blocked: 3, in_progress: 4 };
+const IN_AR = { installed: ["اتركب", 2], problem: ["مشكلة", 3] }, inAr = (v) => IN_AR[v] || ["لسه", 5];
+const W11 = [17, 16, 14, 14, 9, 10, 10, 11, 11, 9, 44];
+
+function xStats(x) {
+  const bl = B.filter((b) => b.xb === x), bx = DV.filter((d) => installable(d) && d.xb === x);
+  const done = bl.filter((b) => ["done", "duct"].includes(statusOf(b.id)));
+  const noC = bl.filter((b) => statusOf(b.id) === "no_cores").length;
+  const cabled = bx.filter((d) => (S.i[d.key] || {}).c === "installed");
+  const used = (d) => { const a = (S.i[d.key] || {}).a; return a != null ? +a : design(d) || 0; };
+  const ps = PT[x] ? ptSum(x) : null;
+  return {
+    bl, bx, buildings: bl.length, coresDone: done.length, needCores: bl.length - noC, cores: done.reduce((n, b) => n + ((S.b[b.id] || {}).c || 0), 0),
+    boxes: bx.length, boxIn: bx.filter((d) => (S.i[d.key] || {}).s === "installed").length, cableIn: cabled.length,
+    designDone: cabled.reduce((n, d) => n + (design(d) || 0), 0), actual: cabled.reduce((n, d) => n + used(d), 0),
+    left: bx.reduce((n, d) => n + (design(d) || 0), 0) - cabled.reduce((n, d) => n + (design(d) || 0), 0),
+    problems: bx.filter((d) => [(S.i[d.key] || {}).s, (S.i[d.key] || {}).c].includes("problem")).length + bl.filter((b) => statusOf(b.id) === "blocked").length,
+    pretest: ps ? ST[ps.st][0] : "—", ptStyle: ps ? { pass: 2, fail: 3, part: 4 }[ps.st] || 5 : 14,
+  };
+}
+const TOT_HEAD = ["X", "العماير", "الكور خلصت", "فتحات الكور", "البوكسات اتركبت", "الكابلات اتركبت", "متر الرسمة (للي اتركب)", "المتر الفعلي", "الفرق (م)", "المتبقي من الرسمة (م)", "مشاكل · Pretest"];
+const totRow = (x, t, st = 14) => [[x, st === 14 ? 7 : st], [t.buildings, st], [`${t.coresDone} / ${t.needCores}  (${pct(t.coresDone, t.needCores)}%)`, st], [t.cores, st],
+  [`${t.boxIn} / ${t.boxes}  (${pct(t.boxIn, t.boxes)}%)`, st], [`${t.cableIn} / ${t.boxes}  (${pct(t.cableIn, t.boxes)}%)`, st],
+  [Math.round(t.designDone), st], [Math.round(t.actual), st], [Math.round(t.actual - t.designDone), st], [Math.round(t.left), st],
+  [t.problems ? `${t.problems} مشكلة · Pretest ${t.pretest}` : `Pretest ${t.pretest}`, t.problems ? 3 : t.ptStyle ?? st]];
+
+function xSheet(x) {
+  const t = xStats(x), rows = [], merges = [], heights = {};
+  const band = (text, style = 9) => { rows.push([[text, style], ...Array(10).fill(["", style])]); merges.push(`A${rows.length}:K${rows.length}`); heights[rows.length] = 22; };
+  const head = (names) => { rows.push(names.map((n) => [n, 1])); heights[rows.length] = 32; };
+  rows.push([[`تقرير ${x} — الكور والبوكسات والكابلات والماتريال`, 11]]); merges.push("A1:K1"); heights[1] = 24;
+  rows.push([[`${D.title} · ${new Date().toISOString().slice(0, 10)} · من الموبايل`, 12]]); merges.push("A2:K2");
+  rows.push([]);
+  band("الملخص", 1); head(TOT_HEAD); rows.push(totRow(x, t)); rows.push([]);
+  head(["العمارة / البوكس", "الاسم / الدور", "النوع", "حالة الكور", "فتحات الكور", "البوكس", "الكابل", "كابل الرسمة (م)", "الكابل الفعلي (م)", "الفرق (م)", "ملاحظات / المشاكل"]);
+  band(`${x}  ·  ${t.buildings} عمارة  ·  الكور ${t.coresDone}/${t.needCores}  ·  بوكسات ${t.boxIn}/${t.boxes}  ·  كابلات ${t.cableIn}/${t.boxes}  ·  فعلي ${Math.round(t.actual)} م من ${Math.round(t.designDone)} م رسمة`);
+  const boxLine = (d) => {
+    const i = S.i[d.key] || {}, dl = design(d), assumed = i.c === "installed" && i.a == null;
+    const act = i.c === "installed" ? (i.a ?? dl) : i.a, diff = i.a != null && dl != null ? i.a - dl : null;
+    rows.push([["   " + d.n, 15], [d.fl || "", 15], [d.kind || ROLE[d.k], 14], ["", 14], ["", 14], inAr(i.s), inAr(i.c), [dl ?? "", 14],
+      [act ?? "", assumed ? 16 : 14], [diff || "", diff ? 4 : 14], [i.n || "", 15]]);
+  };
+  const first = (b) => ((boxesOf.get(b.h) || []).filter(installable).map((d) => d.n).sort((p, q) => p.localeCompare(q, "en", { numeric: true }))[0]) || "~";
+  const placed = new Set();
+  for (const b of [...t.bl].sort((p, q) => first(p).localeCompare(first(q), "en", { numeric: true }))) {
+    const own = (boxesOf.get(b.h) || []).filter(installable).sort((p, q) => p.n.localeCompare(q.n, "en", { numeric: true }));
+    own.forEach((d) => placed.add(d.key));
+    const e = S.b[b.id] || {}, st = statusOf(b.id), cab = own.filter((d) => (S.i[d.key] || {}).c === "installed");
+    const bin = own.filter((d) => (S.i[d.key] || {}).s === "installed").length;
+    const dsum = own.reduce((n, d) => n + (design(d) || 0), 0), used = cab.reduce((n, d) => n + ((S.i[d.key].a ?? design(d)) || 0), 0);
+    const dDone = cab.reduce((n, d) => n + (design(d) || 0), 0);
+    const part = (n) => (!own.length ? 13 : n === own.length ? 2 : n ? 4 : 13);
+    rows.push([[b.id, 8], [b.name || "", 17], [[b.fl ? b.fl + " أدوار" : "", b.users ? "PON " + b.users : ""].filter(Boolean).join(" · "), 13],
+      [SA[st] || st, CORE_STYLE[st] || 13], [["done", "duct"].includes(st) ? (e.c ?? "") : "", 8], [own.length ? `${bin} / ${own.length}` : "—", part(bin)],
+      [own.length ? `${cab.length} / ${own.length}` : "—", part(cab.length)], [dsum || "", 13], [used || "", 13], [cab.length ? used - dDone || "" : "", 13],
+      [[st === "blocked" ? "مشكلة" : "", e.n || ""].filter(Boolean).join(" · "), st === "blocked" ? 3 : 17]]);
+    own.forEach(boxLine);
+  }
+  const rest = t.bx.filter((d) => !placed.has(d.key));
+  if (rest.length) { band("هابات وكلوجرات وبوكسات برا العماير", 5); rest.forEach(boxLine); }
+
+  // open problems
+  const probs = [];
+  for (const b of t.bl) if (statusOf(b.id) === "blocked") probs.push([b.id, "عمارة", (S.b[b.id] || {}).n || "—"]);
+  for (const d of t.bx) { const i = S.i[d.key] || {}; if (i.s === "problem") probs.push([d.n, "بوكس", i.n || "—"]); if (i.c === "problem") probs.push([d.n, "كابل", i.n || "—"]); }
+  rows.push([]); band(`المشاكل المفتوحة (${probs.length})`, 9);
+  if (probs.length) { head(["العنصر", "النوع", "", "", "", "", "", "", "", "", "التفاصيل / السبب"]); for (const [a, k, n] of probs) rows.push([[a, 14], [k, 3], ...Array(8).fill(["", 14]), [n, 15]]); }
+  else rows.push([["مفيش مشاكل مفتوحة ✓", 7]]);
+
+  // pretest
+  if (PT[x] && Object.keys(S.p[x] || {}).length) {
+    rows.push([]); band(`Pretest  (ناجح = ${PASS_MIN} أو أكتر)`, 1); head(["Fiber", "Port · Hub", "Links", "القراءة", "النتيجة", "", "", "", "", "", ""]);
+    const need = required(x), r = S.p[x] || {};
+    for (let f = 1; f <= 24; f++) {
+      const v = r[f], pl = fplan(f); if (v == null && !need.includes(f)) continue;
+      const res = v == null ? ["لسه", 4] : v >= PASS_MIN ? ["Pass", 2] : ["Fail", 3];
+      rows.push([["F" + f, 14], [pl.port ? `P${pl.port} · H${pl.hub}` : "Spare", 14], [pl.links.replace("–", "-"), 14], [v ?? "", 14], res]);
     }
-    const rest = bx.filter((d) => !placed.has(d.key));
-    if (rest.length) { rows.push([["Hubs, closures, boxes not on a building", 7]]); for (const d of rest) rows.push(boxRow(d, (byH.get(d.bl) || {}).id || "")); }
-    sheets.push({ name: x.slice(0, 31), rows: rows.map((r) => r.slice(0, 13)), widths: [14, 11, 7, 12, 10, 11, 11, 10, 10, 14, 8, 8, 40] });
   }
-  function boxRow(d, bid) {
-    const i = S.i[d.key] || {}, dl = design(d), diff = i.a != null && dl != null ? i.a - dl : "";
-    return [[bid, 6], d.n, d.fl || "", d.kind || ROLE[d.k], ist(i.s), dl ?? "", i.a ?? "", diff === 0 ? "" : diff === "" ? "" : [diff, 4], ist(i.c), "", "", "", i.n || ""];
+
+  // materials of this X
+  const mat = new Map(), add = (k, done, bad) => { const m = mat.get(k) || { need: 0, done: 0, bad: 0 }; m.need++; m.done += done; m.bad += bad; mat.set(k, m); };
+  for (const d of t.bx) {
+    const i = S.i[d.key] || {};
+    add("📦 " + (d.kind || ROLE[d.k]), i.s === "installed", i.s === "problem");
+    const dl = design(d); if (dl) add(`🔌 كابل ${d.k === "H" ? "QLC 4 core" : "Single-core"} · ${dl} م`, i.c === "installed", i.c === "problem");
   }
-  sum.push([], [["Total", 7], ...tot.map((v) => [v, 7])], [], [`${D.title} · ${new Date().toISOString().slice(0, 10)} · من الموبايل`]);
-  const boxes = [H(["X-Box", "Box", "building id", "Floor", "Type", "Box", "Cable design (m)", "Cable actual (m)", "Cable", "Note", "Updated"])];
-  for (const d of DV) if (installable(d) && xs.includes(d.xb)) { const i = S.i[d.key] || {}; boxes.push([d.xb, d.n, (byH.get(d.bl) || {}).id || "", d.fl || "", d.kind || ROLE[d.k], ist(i.s), design(d) ?? "", i.a ?? "", ist(i.c), i.n || "", i.t || ""]); }
-  const blob = xlsx([{ name: "Summary", rows: sum, widths: [10, 10, 11, 9, 12, 9, 9, 10, 14, 13, 9] }, ...sheets, { name: "Boxes", rows: boxes, widths: [9, 11, 14, 7, 12, 10, 12, 12, 10, 30, 20] }, syncSheet(xs)]);
-  const name = D.title.replace(/\.dxf$/i, "") + (onlyX ? "_" + onlyX : "") + "_site_" + new Date().toISOString().slice(0, 10) + ".xlsx";
-  const file = new File([blob], name, { type: blob.type });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: name }).catch(() => {}); return; }
-  saveFile(blob, name);
+  rows.push([]); band("الماتريال — المطلوب من الرسمة واللي اتركب والناقص", 1);
+  head(["الصنف", "", "المطلوب", "اتركب", "مشاكل", "الباقي", "الإنجاز", "الحالة", "", "", ""]);
+  const keys = [...mat.keys()].sort((a, b) => a.localeCompare(b, "ar", { numeric: true }));
+  for (const k of keys) {
+    const m = mat.get(k), left = m.need - m.done, word = k.startsWith("🔌") ? "كابل" : "بوكس";
+    const st = left <= 0 ? ["تم ✓", 2] : m.done ? [`ناقص ${left} ${word}`, 4] : [`لسه (${m.need} ${word})`, 5];
+    rows.push([[k, 15], ["", 15], [m.need, 7], [m.done, 14], [m.bad || "", m.bad ? 3 : 14], [left, 14], [`${pct(m.done, m.need)}%`, 14], st]);
+    merges.push(`A${rows.length}:B${rows.length}`);
+  }
+  rows.push([]); rows.push([["المتر الفعلي = الطول اللي اتكتب في الموقع؛ الكابل اللي اتعلّم «اتركب» من غير طول بيتحسب بطول الرسمة (رمادي).", 12]]); merges.push(`A${rows.length}:K${rows.length}`);
+  return { name: x, rows, widths: W11, rtl: true, freeze: 0, filter: false, merges, heights };
+}
+
+// ---------- easy-to-read version: big numbers, a row per building, soft colours ----------
+const TONE = { green: ["DCFCE7", "166534"], amber: ["FEF3C7", "92400E"], red: ["FEE2E2", "991B1B"], grey: ["F1F5F9", "475569"],
+  blue: ["DBEAFE", "1E40AF"], violet: ["EDE9FE", "5B21B6"], none: ["F8FAFC", "1E3A8A"] };
+const CORE_TONE = { done: ["خلصت ✓", "green"], duct: ["خلصت بمواسير ✓", "blue"], in_progress: ["شغالة", "amber"], blocked: ["مشكلة", "red"],
+  no_cores: ["لا يتم فتح كور", "violet"], not_started: ["لسه", "grey"] };
+const fracTone = (a, b) => (!b ? null : a >= b ? "green" : a ? "amber" : "grey");
+const SS = {
+  title: { f: { b: 1, sz: 20, c: "1E3A8A" }, h: "right" }, sub: { f: { sz: 11, c: "94A3B8" }, h: "right" },
+  note: { f: { sz: 11, c: "475569" }, h: "right" },
+  head: { f: { b: 1, sz: 12, c: "475569" }, bg: "EEF2F7", line: "head" },
+  cell: (stripe, opt = {}) => ({ f: { sz: 12, c: opt.muted ? "475569" : "1F2937", b: opt.b ? 1 : 0 }, bg: stripe ? "F8FAFC" : undefined, line: "row", h: opt.right ? "right" : "center" }),
+  tone: (t, sz = 12) => ({ f: { b: 1, sz, c: TONE[t][1] }, bg: TONE[t][0], line: sz === 12 ? "row" : undefined }),
+  cardLabel: (t) => ({ f: { b: 1, sz: 11, c: "475569" }, bg: TONE[t][0] }),
+  cardSub: (t) => ({ f: { sz: 11, c: "475569" }, bg: TONE[t][0] }),
+};
+function simpleCards(rows, merges, heights, cards) {
+  const r0 = rows.length;
+  const line = (k) => cards.flatMap(([label, value, sub, tone]) => { const t = tone || "none";
+    const c = k === 0 ? [label, SS.cardLabel(t)] : k === 1 ? [value, SS.tone(t, 22)] : [sub, SS.cardSub(t)]; return [c, ["", c[1]]]; });
+  for (let k = 0; k < 3; k++) rows.push(line(k));
+  cards.forEach((_, i) => { for (let k = 0; k < 3; k++) { const a = String.fromCharCode(65 + 2 * i), b = String.fromCharCode(66 + 2 * i); merges.push(`${a}${r0 + k + 1}:${b}${r0 + k + 1}`); } });
+  heights[r0 + 1] = 22; heights[r0 + 2] = 36; heights[r0 + 3] = 22;
+}
+function simpleXSheet(x) {
+  const t = xStats(x), rows = [], merges = [], heights = {}, W = [18, 10, 18, 10, 12, 12, 13, 46];
+  rows.push([[`${x} — ملخص الشغل`, SS.title]]); merges.push("A1:H1"); heights[1] = 34;
+  rows.push([[`${D.title} · ${new Date().toISOString().slice(0, 10)} · من الموبايل`, SS.sub]]); merges.push("A2:H2");
+  rows.push([]);
+  simpleCards(rows, merges, heights, [
+    ["الكور", `${t.coresDone} / ${t.needCores}`, `${pct(t.coresDone, t.needCores)}% · ${t.cores} فتحة`, fracTone(t.coresDone, t.needCores)],
+    ["البوكسات", `${t.boxIn} / ${t.boxes}`, `${pct(t.boxIn, t.boxes)}%`, fracTone(t.boxIn, t.boxes)],
+    ["الكابلات", `${t.cableIn} / ${t.boxes}`, `${Math.round(t.actual)} م فعلي`, fracTone(t.cableIn, t.boxes)],
+    ["المشاكل", t.problems, `Pretest: ${t.pretest}`, t.problems ? "red" : "green"],
+  ]);
+  rows.push([[`متر الكابل: ${Math.round(t.actual)} م فعلي من ${Math.round(t.designDone)} م في الرسمة للي اتركب · المتبقي من الرسمة ${Math.round(t.left)} م`, SS.note]]);
+  merges.push(`A${rows.length}:H${rows.length}`);
+  rows.push([]);
+  rows.push(["العمارة", "الأدوار", "الكور", "فتحات الكور", "البوكسات", "الكابلات", "متر الكابل الفعلي", "ملاحظات"].map((n) => [n, SS.head])); heights[rows.length] = 30;
+  const freeze = rows.length;
+  const first = (b) => ((boxesOf.get(b.h) || []).filter(installable).map((d) => d.n).sort((p, q) => p.localeCompare(q, "en", { numeric: true }))[0]) || "~";
+  [...t.bl].sort((p, q) => first(p).localeCompare(first(q), "en", { numeric: true })).forEach((b, k) => {
+    const own = (boxesOf.get(b.h) || []).filter(installable), e = S.b[b.id] || {}, st = statusOf(b.id);
+    const bin = own.filter((d) => (S.i[d.key] || {}).s === "installed").length, cab = own.filter((d) => (S.i[d.key] || {}).c === "installed");
+    const used = cab.reduce((n, d) => n + ((S.i[d.key].a ?? design(d)) || 0), 0);
+    const bad = own.filter((d) => [(S.i[d.key] || {}).s, (S.i[d.key] || {}).c].includes("problem"));
+    const notes = [e.n || "", ...bad.map((d) => `${d.n}: مشكلة${S.i[d.key].n ? " (" + S.i[d.key].n + ")" : ""}`)].filter(Boolean).join(" · ");
+    const z = k % 2 === 1, [ct, tn] = CORE_TONE[st] || [st, "grey"], ft = (n) => (own.length ? SS.tone(fracTone(n, own.length)) : SS.cell(z));
+    rows.push([[b.id, SS.cell(z, { b: 1 })], [b.fl || "", SS.cell(z)], [ct, SS.tone(tn)], [["done", "duct"].includes(st) ? (e.c ?? "") : "", SS.cell(z)],
+      [own.length ? `${bin} / ${own.length}` : "—", ft(bin)], [own.length ? `${cab.length} / ${own.length}` : "—", ft(cab.length)],
+      [used || "", SS.cell(z)], [notes, st === "blocked" || bad.length ? SS.tone("red") : SS.cell(z, { right: 1, muted: 1 })]]);
+    heights[rows.length] = 24;
+  });
+  // materials of this X, short
+  const mat = new Map(), add = (k, done) => { const m = mat.get(k) || { need: 0, done: 0 }; m.need++; m.done += done; mat.set(k, m); };
+  for (const d of t.bx) { const i = S.i[d.key] || {}; add("بوكس " + (d.kind || ROLE[d.k]), i.s === "installed"); const dl = design(d); if (dl) add(`كابل ${d.k === "H" ? "QLC" : "Single-core"} · ${dl} م`, i.c === "installed"); }
+  rows.push([]); rows.push([["الماتريال", { f: { b: 1, sz: 15, c: "1E3A8A" }, h: "right" }]]); merges.push(`A${rows.length}:H${rows.length}`); heights[rows.length] = 26;
+  rows.push(["الصنف", "", "المطلوب", "اتركب", "الناقص", "الحالة"].map((n) => [n, SS.head])); merges.push(`A${rows.length}:B${rows.length}`);
+  [...mat.keys()].sort((a, b) => a.localeCompare(b, "ar", { numeric: true })).forEach((k, i) => {
+    const m = mat.get(k), left = m.need - m.done, z = i % 2 === 1, word = k.startsWith("كابل") ? "كابل" : "بوكس";
+    rows.push([[k, SS.cell(z, { b: 1, right: 1 })], ["", SS.cell(z)], [m.need, SS.cell(z, { b: 1 })], [m.done, SS.cell(z)], [left || "", SS.cell(z)],
+      [left <= 0 ? "تم ✓" : m.done ? `ناقص ${left} ${word}` : "لسه", SS.tone(left <= 0 ? "green" : m.done ? "amber" : "grey")]]);
+    merges.push(`A${rows.length}:B${rows.length}`); heights[rows.length] = 22;
+  });
+  return { name: x, rows, widths: W, rtl: true, freeze: 0, filter: false, merges, heights, _freeze: freeze };
+}
+function simpleSummary(xs) {
+  const rows = [], merges = [], heights = {}, W = [12, 16, 12, 16, 16, 16, 12, 16];
+  rows.push([["كل الـ X — ملخص الشغل", SS.title]]); merges.push("A1:H1"); heights[1] = 34;
+  rows.push([[`${D.title} · ${new Date().toISOString().slice(0, 10)} · من الموبايل`, SS.sub]]); merges.push("A2:H2"); rows.push([]);
+  const all = xs.map((x) => [x, xStats(x)]), sum = (k) => all.reduce((n, [, t]) => n + t[k], 0);
+  simpleCards(rows, merges, heights, [
+    ["الكور", `${sum("coresDone")} / ${sum("needCores")}`, `${pct(sum("coresDone"), sum("needCores"))}%`, fracTone(sum("coresDone"), sum("needCores"))],
+    ["البوكسات", `${sum("boxIn")} / ${sum("boxes")}`, `${pct(sum("boxIn"), sum("boxes"))}%`, fracTone(sum("boxIn"), sum("boxes"))],
+    ["الكابلات", `${sum("cableIn")} / ${sum("boxes")}`, `${Math.round(sum("actual"))} م فعلي`, fracTone(sum("cableIn"), sum("boxes"))],
+    ["المشاكل", sum("problems"), "", sum("problems") ? "red" : "green"],
+  ]);
+  rows.push([]);
+  rows.push(["X", "الكور", "نسبة الكور", "البوكسات", "الكابلات", "متر الكابل الفعلي", "المشاكل", "Pretest"].map((n) => [n, SS.head])); heights[rows.length] = 30;
+  all.forEach(([x, t], k) => { const z = k % 2 === 1;
+    rows.push([[x, SS.cell(z, { b: 1 })], [`${t.coresDone} / ${t.needCores}`, SS.tone(fracTone(t.coresDone, t.needCores) || "grey")], [`${pct(t.coresDone, t.needCores)}%`, SS.cell(z)],
+      [`${t.boxIn} / ${t.boxes}`, SS.tone(fracTone(t.boxIn, t.boxes) || "grey")], [`${t.cableIn} / ${t.boxes}`, SS.tone(fracTone(t.cableIn, t.boxes) || "grey")],
+      [Math.round(t.actual), SS.cell(z)], [t.problems || "", t.problems ? SS.tone("red") : SS.cell(z)], [t.pretest, SS.cell(z)]]);
+    heights[rows.length] = 24; });
+  return { name: "الملخص", rows, widths: W, rtl: true, freeze: 0, filter: false, merges, heights };
+}
+
+// ---------- the team's X sheet (X17_TE format): a row per box, design vs actual cable ----------
+function teType(kind, ports) {
+  const k = String(kind || "").toLowerCase(), n = String(ports || 8).trim() || "8", m = /(\d):(\d)/.exec(k);
+  if (k.startsWith("hub")) return "HW-Hubbox";
+  if (k.startsWith("closure")) { let [a, b] = m ? [m[1], m[2]] : ["5", "5"]; if (a === "7" && b === "3") [a, b] = ["3", "7"]; return `Full FastConnect closure（${a}0：${b}0）`; }
+  if (k.startsWith("end")) return `HW-QuickODN-FAT(${n}C Endbox)`;
+  const sp = /(\d+:\d+)/.exec(k); return `HW-QuickODN-FAT(${n}C Subbox${sp ? " " + sp[1] : ""})`;
+}
+const netKey = (name) => { const m = /^H(\d+)(?:L(\d+)(?:(C)|B(\d+))?)?$/i.exec(name || ""); return m ? [+m[1], +(m[2] || 0), m[2] && !m[3] ? 1 : 0, +(m[4] || 0)] : [1e9, 0, 0, 0]; };
+function teSheet(x) {
+  const HEAD = { f: { b: 1 }, bg: "BDD6EE", line: "box" };
+  const rows = [["HUB", "FAT Name", "building id", "Design no. of floors", "FAT Type AS dis", "design cables", "actual cables", "Notes"].map((h) => [h, HEAD]),
+    [[`البيانات الخاصه ب ${x}`, HEAD], ...Array(7).fill(["", HEAD])]];
+  const boxes = DV.filter((d) => installable(d) && d.xb === x).sort((a, b) => { const p = netKey(a.n), q = netKey(b.n); for (let i = 0; i < 4; i++) if (p[i] !== q[i]) return p[i] - q[i]; return a.n.localeCompare(b.n); });
+  let hubNo = -1, last = null, ds = 0, as = 0; const heights = { 1: 26, 2: 26 };
+  for (const d of boxes) {
+    const hub = (/^H\d+/i.exec(d.n) || [d.n])[0]; if (hub !== last) { hubNo++; last = hub; }
+    const i = S.i[d.key] || {}, dl = design(d), act = i.a != null ? +i.a : i.c === "installed" ? dl : null;
+    const notes = [i.s === "problem" ? "البوكس فيه مشكلة" : "", i.c === "problem" ? "الكابل فيه مشكلة" : "", i.n || ""].filter(Boolean).join(" · ");
+    const bg = hubNo % 2 ? "F3F7FC" : undefined, cs = (o = {}) => ({ f: { b: o.b ? 1 : 0 }, bg: o.bg || bg, line: "row", h: o.h || "center" });
+    rows.push([[hub, cs()], [d.n, cs({ b: d.n === hub })], [(byH.get(d.bl) || {}).id || "", cs()], [d.fl || "", cs()], [teType(d.kind || ROLE[d.k], d.ports), cs()],
+      [dl ?? "", cs()], [act ?? "", cs(act != null && dl != null && act !== dl ? { bg: "FFF2CC" } : {})],
+      [notes, cs({ h: "right", bg: i.s === "problem" || i.c === "problem" ? "FCE4E4" : undefined })]]);
+    heights[rows.length] = 22; ds += dl || 0; as += act || 0;
+  }
+  const T = { f: { b: 1 }, bg: "BDD6EE", line: "box" };
+  rows.push(["", "", "", "", ["Total", T], [ds, T], [as, T], ""]); heights[rows.length] = 24;
+  return { name: x, rows, widths: [7, 12, 15, 12, 36, 12, 12, 40], freeze: 2, filter: false, merges: ["A2:H2"], heights };
+}
+
+function exportProgress(style = "detailed") {
+  try {
+    const xs = onlyX ? [onlyX] : ALLX();
+    if (!xs.length) { toast("مفيش X في الرسمة"); return; }
+    const sheets = [];
+    if (style === "simple") {
+      for (const x of xs) sheets.push(teSheet(x));
+    } else if (xs.length > 1) {
+      const rows = [[["تقرير كل الـ X — الملخص", 11]], [[`${D.title} · ${new Date().toISOString().slice(0, 10)} · من الموبايل`, 12]], [], TOT_HEAD.map((n) => [n, 1])];
+      const tot = { buildings: 0, coresDone: 0, needCores: 0, cores: 0, boxes: 0, boxIn: 0, cableIn: 0, designDone: 0, actual: 0, left: 0, problems: 0, pretest: "", ptStyle: 10 };
+      for (const x of xs) { const t = xStats(x); rows.push(totRow(x, t)); for (const k of Object.keys(tot)) if (typeof t[k] === "number" && k !== "ptStyle") tot[k] += t[k]; }
+      rows.push(totRow("الإجمالي", tot, 10));
+      sheets.push({ name: "الملخص", rows, widths: W11, rtl: true, freeze: 4, filter: false, merges: ["A1:K1", "A2:K2"], heights: { 1: 24, 4: 32 } });
+    }
+    if (style !== "simple") for (const x of xs) sheets.push(xSheet(x));
+    sheets.push(syncSheet(xs));
+    const name = D.title.replace(/\.dxf$/i, "") + "_" + (onlyX || "all_X") + (style === "simple" ? "_TE_" : "_مفصل_") + new Date().toISOString().slice(0, 10) + ".xlsx";
+    saveFile(xlsx(sheets), name);
+  } catch (e) {
+    console.error(e); toast("حصلت مشكلة في عمل الملف: " + (e && e.message ? e.message : e), 6000);
+  }
 }
 function exportPretest() {
   const H = (a) => a.map((v) => [v, 1]);
@@ -797,7 +1037,6 @@ function exportPretest() {
   const blob = xlsx([{ name: "Summary", rows: sum, widths: [10, 30, 13, 10, 14, 14, 13, 12, 30] }, { name: "Readings", rows: det, widths: [10, 8, 8, 8, 10, 10, 10, 14] }]);
   const name = D.title.replace(/\.dxf$/i, "") + "_pretest_" + new Date().toISOString().slice(0, 10) + ".xlsx";
   const file = new File([blob], name, { type: blob.type });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: name }).catch(() => {}); return; }
   saveFile(blob, name);
 }
 
@@ -922,7 +1161,8 @@ function pageSummary() {
       ${f.length ? `<div class="card" style="padding:4px 12px"><div class="list">${f.map((d) => `<button data-box="${d.h}"><span>⚠ <b>${esc(d.key)}</b></span><small>${esc((S.f[d.key].n || "").slice(0, 30))}</small></button>`).join("")}</div></div>` : ""}
     </div>
     <div style="padding:0 12px">
-      <button class="btn blue" id="prog">⬇ تنزيل Excel · ${onlyX ? esc(onlyX) + " لوحدها" : "كل الـ X"}</button>
+      <div class="sub" style="margin-top:4px">⬇ تنزيل Excel · ${onlyX ? esc(onlyX) + " لوحدها" : "كل الـ X"}</div>
+      <div class="two"><button class="btn blue" id="prog-s">📄 شيت الـ X (بوكس بوكس)</button><button class="btn blue" id="prog">📋 مفصل · كل حاجة</button></div>
       <div class="sub" style="margin-top:6px;line-height:1.7">فيه الكور والكابلات الفعلية واللي في الرسمة والمشاكل. اختار X من فوق عشان تنزّلها لوحدها.<br>ارفعه على الموقع من صفحة <b>Installation</b> ← <b>رفع Excel الموبايل</b> وكل اللي سجلته هيتنقل.</div>
       <button class="btn ghost" id="csv">⬇ تصدير CSV</button>
       <div class="two"><button class="btn ghost" id="bk-out">💾 نسخة من شغلي</button><button class="btn ghost" id="bk-in">📥 رجّع نسخة</button></div>
@@ -931,7 +1171,8 @@ function pageSummary() {
   page.querySelectorAll("[data-box]").forEach((el) => el.onclick = () => { const d = DVH.get(el.dataset.box); goTo(d); open({ kind: "box", item: d }); });
   page.querySelectorAll("[data-gx]").forEach((el) => el.onclick = () => { onlyX = el.dataset.gx; xsel.value = onlyX; pageSummary(); });
   page.querySelector("#csv").onclick = exportCsv;
-  page.querySelector("#prog").onclick = exportProgress;
+  page.querySelector("#prog").onclick = () => exportProgress("detailed");
+  page.querySelector("#prog-s").onclick = () => exportProgress("simple");
   page.querySelector("#bk-out").onclick = backupOut;
   page.querySelector("#bk-in").onclick = backupIn;
   const ah = page.querySelector("#app-home"); if (ah) ah.onclick = () => window.FTTH_APP.home();
