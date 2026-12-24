@@ -81,6 +81,7 @@ HOME_CSS = """
     box-shadow:0 12px 28px rgba(37,99,235,.4); }
   .addfab:active { transform:scale(.98); }
   .foot { text-align:center; color:var(--faint); font-size:11.5px; margin-top:22px; }
+  #h-upd { border:1px solid var(--line, #e2e8f0); background:transparent; color:inherit; font:inherit; border-radius:999px; padding:3px 10px; margin-inline-start:6px; }
   #upd { position:fixed; z-index:99; left:10px; right:10px; top:max(10px, env(safe-area-inset-top)); display:none; align-items:center; gap:10px;
     background:#0f172a; color:#fff; border-radius:16px; padding:10px 12px; direction:rtl; box-shadow:0 8px 24px rgba(15,23,42,.35); font-size:14px; }
   #upd.show { display:flex; } #upd span { flex:1; } #upd button { border:0; border-radius:10px; padding:8px 12px; font-weight:700; background:#22c55e; color:#fff; }
@@ -125,10 +126,10 @@ HOME_HTML = f"""
       <li>ملف أحدث لنفس الرسمة؟ ضيفه عادي: هيتحدّث، واللي سجلته مش هيضيع.</li>
     </ol>
   </details>
-  <div class="foot" id="h-foot"></div>
+  <div class="foot"><span id="h-foot"></span> <button id="h-upd" type="button">🔄 تحديث</button></div>
   <label class="addfab">{ICON('<path d="M12 5v14M5 12h14"/>')} إضافة رسمة<input type="file" id="h-file" hidden></label>
 </div>
-<div id="upd"><span>في نسخة جديدة من التطبيق</span><button id="upd-go">حدّث دلوقتي</button><button class="x" id="upd-x">✕</button></div>
+<div id="upd"><span>اتحمّلت نسخة جديدة من التطبيق</span><button id="upd-go">افتحها</button><button class="x" id="upd-x">✕</button></div>
 <div id="busy"><div><div class="spin"></div>بفتح الرسمة…</div></div>
 """
 
@@ -282,17 +283,38 @@ let persisted = false;
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then((p) => { persisted = p; if (document.body.classList.contains("at-home")) $("h-foot").textContent = `نسخة ${VERSION}` + (p ? " · التخزين ثابت ✓" : ""); });
 
 // ---------- updates of the app itself ----------
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").then((reg) => {
-    const offer = (w) => { $("upd").classList.add("show"); $("upd-go").onclick = () => { $("upd-go").textContent = "…"; w.postMessage("skip"); }; };
-    if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
-    reg.addEventListener("updatefound", () => { const w = reg.installing; if (w) w.addEventListener("statechange", () => { if (w.state === "installed" && navigator.serviceWorker.controller) offer(w); }); });
-    const check = () => { if (navigator.onLine) reg.update().catch(() => {}); };
-    setInterval(check, 30 * 60 * 1000); document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
-  }).catch(() => {});
-  let reloading = false;
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloading && $("upd").classList.contains("show")) { reloading = true; location.reload(); } });
+// A new version installs and takes over by itself. On the home screen the app reloads into it
+// right away; inside a drawing it asks first, so nothing you are typing is lost.
+let SWREG = null;
+function checkUpdate(manual) {
+  if (!SWREG) { if (manual) say("التحديث بيشتغل من Chrome بس"); return; }
+  if (!navigator.onLine) { if (manual) say("مفيش نت دلوقتي"); return; }
+  if (manual) $("h-upd").textContent = "بيدوّر…";
+  SWREG.update().then(() => {
+    if (!manual) return;
+    setTimeout(() => { $("h-upd").textContent = "🔄 تحديث"; if (!SWREG.installing && !SWREG.waiting) say("عندك آخر نسخة ✓"); }, 1500);
+  }).catch(() => { if (manual) { $("h-upd").textContent = "🔄 تحديث"; say("مقدرتش أوصل للموقع"); } });
 }
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
+    SWREG = reg;
+    if (reg.waiting) reg.waiting.postMessage("skip");               // a version left waiting by the old app
+    reg.addEventListener("updatefound", () => { const w = reg.installing; if (w) w.addEventListener("statechange", () => { if (w.state === "installed") w.postMessage("skip"); }); });
+    checkUpdate(false);
+    setInterval(() => checkUpdate(false), 10 * 60 * 1000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(false); });
+    addEventListener("online", () => checkUpdate(false));
+  }).catch(() => {});
+  let had = !!navigator.serviceWorker.controller, reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!had) { had = true; return; }                                 // first install, nothing to reload
+    if (reloading) return;
+    if (document.body.classList.contains("at-home")) { reloading = true; location.reload(); return; }
+    $("upd").classList.add("show");
+    $("upd-go").onclick = () => { reloading = true; $("upd-go").textContent = "…"; location.reload(); };
+  });
+}
+$("h-upd").onclick = () => checkUpdate(true);
 $("upd-x").onclick = () => $("upd").classList.remove("show");
 $("h-theme").onclick = () => { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = t; try { localStorage.setItem("ftth-theme", t); } catch (e) {} };
 
@@ -319,7 +341,8 @@ const CACHE = "ftth-field-" + VERSION;
 const FILES = ["index.html", "app.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable.png"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))));
+  // a new version takes over by itself: no button to press, the drawings stay in IndexedDB
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil((async () => {

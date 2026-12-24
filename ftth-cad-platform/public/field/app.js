@@ -203,9 +203,12 @@ function buildingTag(b) {
   const tone = s === "blocked" ? "red" : "blue";
   return { tone, title: b.id.replace(/^A-[A-Z]+_/, ""), state: s === "blocked" ? "مشكلة" : SA[s] || "", note: e.n || "", prio: s === "blocked" ? 0 : 1, item: b, kind: "building" };
 }
+let SHOW_TAGS = true;
+try { SHOW_TAGS = localStorage.getItem("ftth-tags") !== "off"; } catch (e) {}
+function tagsBtn() { const b = document.getElementById("tags"); b.classList.toggle("on", SHOW_TAGS); b.setAttribute("aria-pressed", SHOW_TAGS); }
 function drawTags() {
   TAGS = [];
-  if (tab !== "map") return;
+  if (tab !== "map" || !SHOW_TAGS) return;
   const wm = widthM();
   const list = [];
   if (mode === "install") {
@@ -1593,6 +1596,12 @@ function setFollow(on) {
   document.getElementById("gps").classList.toggle("follow", on);
   if (on && me) meLoop();
 }
+document.getElementById("tags").onclick = () => {
+  SHOW_TAGS = !SHOW_TAGS; tagsBtn(); draw();
+  try { localStorage.setItem("ftth-tags", SHOW_TAGS ? "on" : "off"); } catch (e) {}
+  toast(SHOW_TAGS ? "المشاكل والملاحظات ظاهرة على الخريطة" : "المشاكل والملاحظات مخفية", 1800);
+};
+tagsBtn();
 document.getElementById("gps").onclick = () => {
   startCompass();
   if (me && !me.manual && watching !== null) {

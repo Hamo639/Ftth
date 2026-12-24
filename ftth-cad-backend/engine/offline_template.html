@@ -264,6 +264,7 @@
   <button class="fab" id="zin" title="تكبير"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
   <button class="fab" id="zout" title="تصغير"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
   <button class="fab" id="fit" title="الرسمة كلها"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <button class="fab" id="tags" title="المشاكل والملاحظات على الخريطة"><svg class="i" viewBox="0 0 24 24"><path d="M12 3.5 2.8 19.5h18.4L12 3.5z"/><path d="M12 10v4.2M12 16.8v.2"/></svg></button>
   <button class="fab sync off" id="sync" title="التزامن مع الموقع"><svg class="i" viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5H7z"/></svg><b></b></button>
   <button class="fab" id="theme" title="ليلي / نهاري"><svg class="i" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
 </div>
@@ -488,9 +489,12 @@ function buildingTag(b) {
   const tone = s === "blocked" ? "red" : "blue";
   return { tone, title: b.id.replace(/^A-[A-Z]+_/, ""), state: s === "blocked" ? "مشكلة" : SA[s] || "", note: e.n || "", prio: s === "blocked" ? 0 : 1, item: b, kind: "building" };
 }
+let SHOW_TAGS = true;
+try { SHOW_TAGS = localStorage.getItem("ftth-tags") !== "off"; } catch (e) {}
+function tagsBtn() { const b = document.getElementById("tags"); b.classList.toggle("on", SHOW_TAGS); b.setAttribute("aria-pressed", SHOW_TAGS); }
 function drawTags() {
   TAGS = [];
-  if (tab !== "map") return;
+  if (tab !== "map" || !SHOW_TAGS) return;
   const wm = widthM();
   const list = [];
   if (mode === "install") {
@@ -1878,6 +1882,12 @@ function setFollow(on) {
   document.getElementById("gps").classList.toggle("follow", on);
   if (on && me) meLoop();
 }
+document.getElementById("tags").onclick = () => {
+  SHOW_TAGS = !SHOW_TAGS; tagsBtn(); draw();
+  try { localStorage.setItem("ftth-tags", SHOW_TAGS ? "on" : "off"); } catch (e) {}
+  toast(SHOW_TAGS ? "المشاكل والملاحظات ظاهرة على الخريطة" : "المشاكل والملاحظات مخفية", 1800);
+};
+tagsBtn();
 document.getElementById("gps").onclick = () => {
   startCompass();
   if (me && !me.manual && watching !== null) {

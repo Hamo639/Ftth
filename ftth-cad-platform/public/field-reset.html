@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FTTH Field — تحديث إجباري</title>
+<style>body{font-family:system-ui,Segoe UI,Roboto,Arial;background:#f1f5f9;color:#0f172a;display:grid;place-items:center;min-height:100vh;margin:0}
+.c{background:#fff;border-radius:18px;padding:28px 24px;max-width:340px;text-align:center;box-shadow:0 10px 30px #0f172a1a}
+p{color:#475569;line-height:1.7}</style></head>
+<body><div class="c"><h2>بحدّث التطبيق…</h2><p id="m">بمسح ملفات النسخة القديمة بس. الرسومات والشغل اللي عليها مش هيتمسحوا.</p></div>
+<script>
+(async () => {
+  const m = document.getElementById("m");
+  try {
+    if ("serviceWorker" in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) if (r.scope.includes("/field/")) await r.unregister();
+    if (window.caches) for (const k of await caches.keys()) if (k.startsWith("ftth-field-")) await caches.delete(k);
+    m.textContent = "تمام ✓ بفتح النسخة الجديدة…";
+  } catch (e) { m.textContent = "حصلت مشكلة: " + e.message; return; }
+  setTimeout(() => location.replace("/field/index.html?fresh=" + Date.now()), 900);
+})();
+</script></body></html>

@@ -1,10 +1,11 @@
 // FTTH Field service worker: keeps the app on the phone so it opens with no internet.
-const VERSION = "d80b1f0c";
+const VERSION = "aa4fc4fa";
 const CACHE = "ftth-field-" + VERSION;
 const FILES = ["index.html", "app.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable.png"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))));
+  // a new version takes over by itself: no button to press, the drawings stay in IndexedDB
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil((async () => {
