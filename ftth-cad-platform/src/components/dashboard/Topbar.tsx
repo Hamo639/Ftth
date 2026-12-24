@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import ThemeToggle from "@/components/theme/ThemeToggle";
 import type { ExcelKind, SheetStyle } from "@/lib/api";
+import type { ToolTab } from "./SiteTools";
 import type { SyncState } from "@/lib/cores";
 
 interface TopbarProps {
@@ -32,6 +33,7 @@ interface TopbarProps {
   syncError: string | null;
   onExport: (kind: ExcelKind, xbox: string, style: SheetStyle) => void;
   xboxes: string[];
+  onTool: (tab: ToolTab) => void;
   exporting: ExcelKind | null;
   exportError: string | null;
 }
@@ -102,6 +104,7 @@ export default function Topbar({
   syncError,
   onExport,
   xboxes,
+  onTool,
   exporting,
   exportError,
 }: TopbarProps) {
@@ -231,6 +234,27 @@ export default function Topbar({
                 </span>
               </button>
             ))}
+            <div className="mt-1 grid grid-cols-3 gap-1 border-t border-slate-100 px-1 pt-2" dir="rtl">
+              {(
+                [
+                  ["compare", "🆕 نسخة جديدة من الرسمة"],
+                  ["statement", "🧾 المستخلص"],
+                  ["weekly", "📈 التقرير الأسبوعي"],
+                ] as const
+              ).map(([t, label]) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => {
+                    close();
+                    onTool(t);
+                  }}
+                  className="rounded-lg px-2.5 py-2 text-right text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <a
               href="/field/index.html"
               target="_blank"

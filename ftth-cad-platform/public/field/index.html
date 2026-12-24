@@ -37,7 +37,9 @@
   button { cursor:pointer; transition:transform .12s ease, background-color .15s ease, color .15s ease; }
   button:active { transform:scale(.97); }
   svg.i { width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-  #map { position:fixed; inset:0; bottom:calc(var(--tabs) + env(safe-area-inset-bottom)); touch-action:none; display:block; }
+  #map, #melayer { position:fixed; inset:0; bottom:calc(var(--tabs) + env(safe-area-inset-bottom)); touch-action:none; display:block; }
+  #melayer { pointer-events:none; z-index:1; }
+  .fab.follow { background:var(--blue); color:#fff; }
 
   /* top bar */
   .bar { position:fixed; top:0; left:0; right:0; padding:10px; padding-top:max(10px, env(safe-area-inset-top));
@@ -102,6 +104,40 @@
   textarea { resize:vertical; min-height:64px; }
   .warn { margin-top:10px; padding:10px 12px; border-radius:12px; background:var(--amber-soft); color:var(--amber-ink); font-size:13px; direction:rtl; font-weight:600; }
   .warn.red { background:var(--red-soft); color:var(--red-ink); }
+  .rc-h { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 14px 8px; direction:rtl; font-size:15px; }
+  .rc-h input { border:1px solid var(--line); background:var(--soft); border-radius:10px; padding:7px 9px; font-size:14px; color:var(--ink); }
+  .rc-h .cnt { background:var(--red); color:#fff; border-radius:99px; padding:2px 10px; font-size:13px; font-weight:800; }
+  .rc-n { display:flex; flex-wrap:wrap; gap:8px; padding:2px 14px 4px; direction:rtl; }
+  .rc-n span { background:var(--soft); border-radius:12px; padding:8px 12px; font-size:12.5px; color:var(--muted); font-weight:600; }
+  .rc-n span b { display:block; font-size:20px; color:var(--ink); }
+  .rc-n span.bad b { color:var(--red); }
+  .rv-i { display:flex; gap:10px; align-items:flex-start; width:100%; border:0; border-top:1px solid var(--line); background:none; padding:10px 14px; text-align:right; direction:rtl; font-size:13.5px; line-height:1.55; color:var(--ink2); }
+  .rv-i i { width:10px; height:10px; border-radius:5px; margin-top:6px; flex:none; } .rv-i i.r { background:var(--red); } .rv-i i.a { background:var(--amber); }
+  .rv-i b { color:var(--ink); } .rv-i small { color:var(--muted); }
+  .rv-more { width:100%; border:0; border-top:1px solid var(--line); background:none; padding:11px; font-weight:700; color:var(--blue-ink); font-size:13.5px; }
+  .rv.ok { padding:14px; text-align:center; color:var(--green); font-weight:700; direction:rtl; }
+  .fab.sync { position:relative; } .fab.sync b { position:absolute; top:4px; left:4px; min-width:16px; height:16px; border-radius:8px; background:var(--amber); color:#fff; font-size:9.5px; line-height:16px; padding:0 3px; }
+  .fab.sync.ok { color:var(--green); } .fab.sync.wait, .fab.sync.warn { color:var(--amber); } .fab.sync.bad { color:var(--red); } .fab.sync.off { color:var(--faint); }
+  .fab.sync.busy svg { animation:spin 1s linear infinite; } @keyframes spin { to { transform:rotate(360deg); } }
+  .phs { display:flex; gap:8px; overflow-x:auto; padding:6px 0 4px; }
+  .ph-t, .ph-add { flex:none; width:74px; height:74px; border-radius:12px; border:1px solid var(--line); background:var(--soft) center/cover no-repeat; position:relative; }
+  .ph-t i { position:absolute; bottom:3px; left:3px; font-style:normal; font-size:12px; }
+  .ph-add { display:grid; place-items:center; font-size:26px; color:var(--blue); cursor:pointer; border-style:dashed; }
+  .ph-view { position:fixed; inset:0; z-index:90; background:rgba(2,6,23,.92); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:16px; }
+  .ph-view img { max-width:100%; max-height:75vh; border-radius:12px; }
+  .ph-cap { color:#e2e8f0; font-size:13px; direction:rtl; }
+  .ph-del { border:0; border-radius:12px; padding:10px 18px; background:#334155; color:#fff; font-weight:700; }
+  #walk { position:fixed; left:10px; right:10px; bottom:calc(var(--tabs) + 10px + env(safe-area-inset-bottom)); z-index:6; display:none; background:var(--card); border:1px solid var(--line);
+    border-radius:18px; box-shadow:var(--shadow-lg); direction:rtl; overflow:hidden; }
+  #walk.show { display:block; }
+  #walk .w-top { display:flex; align-items:center; gap:8px; padding:10px 12px 4px; font-size:13.5px; } #walk .w-top b { flex:1; } #walk .w-top span { color:var(--muted); font-size:12.5px; }
+  #walk .w-x { border:0; background:var(--soft); border-radius:50%; width:30px; height:30px; color:var(--muted); }
+  #walk .w-it { display:flex; gap:10px; padding:6px 14px 10px; font-size:14px; line-height:1.55; } #walk .w-it i { width:10px; height:10px; border-radius:5px; margin-top:7px; flex:none; }
+  #walk .w-it i.r { background:var(--red); } #walk .w-it i.a { background:var(--amber); } #walk .w-it small { color:var(--muted); }
+  #walk .w-acts { display:grid; grid-template-columns:repeat(4, 1fr); border-top:1px solid var(--line); }
+  #walk .w-acts button { border:0; background:none; padding:12px 4px; font-weight:700; font-size:13px; color:var(--ink2); } #walk .w-acts button + button { border-right:1px solid var(--line); }
+  #walk .w-acts .w-ok { color:var(--green); }
+  body:has(#walk.show) #legend { display:none !important; }
   .xk { display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; background:var(--soft); border-radius:12px; padding:4px; margin-top:8px; direction:rtl; }
   .xk button { border:0; background:none; border-radius:9px; padding:9px 2px; font-size:12.5px; font-weight:700; color:var(--muted); }
   .xk button.on { background:var(--card); color:var(--blue-ink); box-shadow:var(--shadow); }
@@ -281,6 +317,8 @@
 </head>
 <body class="at-home">
 <canvas id="map"></canvas>
+<canvas id="melayer"></canvas>
+<div id="walk"></div>
 
 <div class="bar">
   <button class="sq" id="apphome" hidden title="الرسومات"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><path d="M17.5 14v7M14 17.5h7"/></svg></button>
@@ -303,6 +341,7 @@
   <button class="fab" id="zin" title="تكبير"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
   <button class="fab" id="zout" title="تصغير"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
   <button class="fab" id="fit" title="الرسمة كلها"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <button class="fab sync off" id="sync" title="التزامن مع الموقع"><svg class="i" viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5H7z"/></svg><b></b></button>
   <button class="fab" id="theme" title="ليلي / نهاري"><svg class="i" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
 </div>
 
@@ -360,7 +399,7 @@
 
 <script>
 (() => {
-const VERSION = "20c0226a";
+const VERSION = "d80b1f0c";
 const CUR = "ftth-field:current";
 const $ = (id) => document.getElementById(id);
 const say = (t, ms) => { const el = $("toast"); el.textContent = t; el.style.display = "block"; clearTimeout(say.t); say.t = setTimeout(() => (el.style.display = "none"), ms || 3500); };

@@ -93,7 +93,7 @@ interface Row {
 export type SyncState = "loading" | "live" | "saving" | "error";
 
 /** Find the drawing by its fingerprint, or register it the first time anyone opens it. */
-async function drawingId(name: string, fileKey: string): Promise<string> {
+export async function drawingId(name: string, fileKey: string): Promise<string> {
   const db = supabase();
   const found = await db.from("drawings").select("id").eq("file_key", fileKey).maybeSingle();
   if (found.error) throw found.error;

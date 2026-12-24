@@ -2,6 +2,7 @@ import { AlertTriangle, ArrowUpRight, Boxes, Building2, Cable, ClipboardCheck, N
 import type { Report } from "@/lib/api";
 import { type CoreEntry, isOpened, needsCheck, STATUSES, statusOf } from "@/lib/cores";
 import InstallPanel from "./InstallPanel";
+import ReviewPanel from "./ReviewPanel";
 import type { Install } from "@/lib/installs";
 import ProgressPanel, { forecast } from "./ProgressPanel";
 import { xboxNumber, zoneColor } from "@/lib/geo";
@@ -68,12 +69,14 @@ export default function OverviewView({
   installs,
   onOpenMap,
   onOpenInstall,
+  onOpenItem,
 }: {
   report: Report;
   cores: Record<string, CoreEntry>;
   installs: Record<string, Install>;
   onOpenInstall: (x: string) => void;
   onOpenMap: (x: string | null) => void;
+  onOpenItem?: (x: string, handle: string) => void;
 }) {
   const { map } = report;
   const perX = new Map<string, Row>();
@@ -222,6 +225,7 @@ export default function OverviewView({
 
       <ProgressPanel report={report} entries={cores} />
 
+      <ReviewPanel report={report} cores={cores} installs={installs} onOpen={(x, h) => (onOpenItem ? onOpenItem(x, h) : onOpenMap(x))} />
       <InstallPanel report={report} installs={installs} onOpen={onOpenInstall} />
 
       <section className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">

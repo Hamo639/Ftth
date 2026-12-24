@@ -956,6 +956,12 @@ function DeviceDetails({
         )}
       </div>
 
+      {isInstallable(d) && (
+        <div className="mt-4 border-t border-slate-100 pt-4">
+          <BuildingPhotos drawingId={drawingId} buildingId={installKey(d)} />
+        </div>
+      )}
+
       <div className="mt-4 border-t border-slate-100 pt-4">
         <HistoryList
           drawingId={drawingId}

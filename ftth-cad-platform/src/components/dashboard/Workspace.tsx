@@ -13,6 +13,7 @@ import { useInstalls } from "@/lib/installs";
 import PretestView from "./PretestView";
 import InstallView from "./InstallView";
 import FieldImport from "./FieldImport";
+import SiteTools, { type ToolTab } from "./SiteTools";
 import DailyReport from "./DailyReport";
 import FaultsView from "./FaultsView";
 import MaterialsView from "./MaterialsView";
@@ -50,12 +51,13 @@ export default function Workspace({ getFile, fileKey, report, userEmail, notice,
   const [exporting, setExporting] = useState<ExcelKind | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const [tool, setTool] = useState<ToolTab | null>(null);
 
   async function download(kind: ExcelKind, xbox = "", style: SheetStyle = "simple") {
     setExporting(kind);
     setExportError(null);
     try {
-      const { blob, filename } = await exportExcel(await getFile(), cores.entries, kind, pretest.byXBox(), installs.installs, xbox, style);
+      const { blob, filename } = await exportExcel(await getFile(), cores.entries, kind, pretest.byXBox(), installs.installs, xbox, style, cores.drawingId ?? null);
       saveBlob(blob, filename);
     } catch (e) {
       setExportError(e instanceof Error ? e.message : "Unexpected error");
@@ -94,6 +96,7 @@ export default function Workspace({ getFile, fileKey, report, userEmail, notice,
           syncError={cores.error}
           onExport={(kind, xbox, style) => void download(kind, xbox, style)}
           xboxes={xboxes}
+          onTool={setTool}
           exporting={exporting}
           exportError={exportError}
         />
@@ -110,6 +113,7 @@ export default function Workspace({ getFile, fileKey, report, userEmail, notice,
               cores={cores.entries}
               installs={installs.installs}
               onOpenMap={(x) => openMap({ x })}
+              onOpenItem={(x, handle) => openMap({ x, handle })}
               onOpenInstall={(x) => {
                 setInstallX(x);
                 setView("install");
@@ -166,6 +170,18 @@ export default function Workspace({ getFile, fileKey, report, userEmail, notice,
         </main>
         <BottomNav view={view} onChange={setView} faults={faults.open.length} />
       </div>
+      {tool && (
+        <SiteTools
+          tab={tool}
+          report={report}
+          drawingId={cores.drawingId}
+          cores={cores.entries}
+          installs={installs.installs}
+          pretest={pretest.byXBox()}
+          getFile={getFile}
+          onClose={() => setTool(null)}
+        />
+      )}
       {importing && (
         <FieldImport
           report={report}

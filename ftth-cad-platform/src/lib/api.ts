@@ -146,11 +146,20 @@ export interface Report {
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
-async function postFile(path: string, file: File, fields: Record<string, string> = {}): Promise<Response> {
+const gz = async (file: File) =>
+  new File([await new Response(file.stream().pipeThrough(new CompressionStream("gzip"))).blob()], file.name, { type: "application/gzip" });
+
+export async function postFile(
+  path: string,
+  file: File,
+  fields: Record<string, string> = {},
+  more: Record<string, File> = {}, // other drawings in the same request (compare)
+  fileField = "file",
+): Promise<Response> {
   const body = new FormData();
   // sent gzipped (the engine unzips it): ~10x less to upload, big LLD drawings included
-  const stream = file.stream().pipeThrough(new CompressionStream("gzip"));
-  body.append("file", new File([await new Response(stream).blob()], file.name, { type: "application/gzip" }));
+  body.append(fileField, await gz(file));
+  for (const [key, f] of Object.entries(more)) body.append(key, await gz(f));
   for (const [key, value] of Object.entries(fields)) body.append(key, value);
 
   let res: Response;
@@ -210,6 +219,7 @@ export async function exportExcel(
   installs: Record<string, unknown> = {}, // "X34/H2L1B3" -> box & cable install
   xbox = "", // report / materials: one X-Box ("" = all)
   style: SheetStyle = "simple", // report / materials: easy to read, or every detail
+  drawingId: string | null = null, // offline copy: lets the phone app sync this drawing
 ): Promise<{ blob: Blob; filename: string }> {
   const { path, suffix } = DOWNLOAD[kind];
   const fields: Record<string, string> =
@@ -224,6 +234,11 @@ export async function exportExcel(
               installs: JSON.stringify(installs),
               // the phone file links to the installable field app (only when the site runs on https)
               app_url: typeof window !== "undefined" && window.location.protocol === "https:" ? `${window.location.origin}/field/index.html` : "",
+              sync: JSON.stringify({
+                url: process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
+                key: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
+                drawing_id: drawingId ?? "",
+              }),
             }
           : kind.startsWith("sheet-")
             ? {

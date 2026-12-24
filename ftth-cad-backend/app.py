@@ -20,6 +20,8 @@ from engine.materials_workbook import build_materials_excel
 from engine.simple_workbook import build_simple_materials
 from engine.te_sheet import build_te_excel
 from engine.pro_sheets import KINDS, build_pro_excel
+from engine.compare import compare, compare_workbook
+from engine.site_reports import statement_workbook, weekly_workbook
 from engine.field_import import NotFieldExcel, read_field_excel
 from engine.cores_workbook import build_cores_excel
 from engine.excel_export import build_excel
@@ -169,6 +171,14 @@ def export_bom(file: UploadFile = File(...)):
     )
 
 
+def _parse_sync(raw: str) -> dict:
+    try:
+        value = json.loads(raw or "{}")
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
 def _parse_installs(installs: str | None) -> dict:
     try:
         value = json.loads(installs) if installs else {}
@@ -191,6 +201,51 @@ def export_progress(file: UploadFile = File(...), cores: str = Form("{}"), insta
         media_type=XLSX_MIME,
         headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"},
     )
+
+
+@app.post("/compare-drawings")
+def compare_drawings(old: UploadFile = File(...), new: UploadFile = File(...), cores: str = Form("{}"),
+                     installs: str = Form("{}"), format: str = Form("json")):
+    """What changed between two versions of a drawing, and which recorded work it touches."""
+    from engine.report import load_fixed
+    typed, done = _parse_cores(cores) or {}, _parse_installs(installs)
+    a, b = read_upload(old), read_upload(new)
+
+    def with_new(old_path):
+        return run_on_dxf(b, lambda new_path: compare(load_fixed(old_path), load_fixed(new_path), typed, done))
+
+    result = run_on_dxf(a, with_new)
+    if format != "xlsx":
+        return result
+    data = compare_workbook(result, Path(old.filename).stem, Path(new.filename).stem)
+    name = f"{Path(new.filename).stem}_changes.xlsx"
+    return Response(content=data, media_type=XLSX_MIME,
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
+
+
+@app.post("/export-statement")
+def export_statement(file: UploadFile = File(...), cores: str = Form("{}"), installs: str = Form("{}"),
+                     settings: str = Form("{}"), date_from: str = Form(""), date_to: str = Form("")):
+    """Quantities received in a period, by contractor, priced with the unit prices of the drawing."""
+    from engine.report import load_fixed
+    typed, done, conf = _parse_cores(cores) or {}, _parse_installs(installs), _parse_sync(settings)
+    data = run_on_dxf(read_upload(file), lambda path: statement_workbook(
+        load_fixed(path), typed, done, conf, date_from[:10], date_to[:10], Path(file.filename).stem))
+    name = f"{Path(file.filename).stem}_statement_{date_from[:10] or 'start'}_{date_to[:10] or 'today'}.xlsx"
+    return Response(content=data, media_type=XLSX_MIME,
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
+
+
+@app.post("/export-weekly")
+def export_weekly(file: UploadFile = File(...), cores: str = Form("{}"), installs: str = Form("{}"),
+                  pretest: str = Form("{}")):
+    """Weekly report for the management: progress per X, this week vs before, a chart, finish forecast."""
+    from engine.report import load_fixed
+    typed, done, readings = _parse_cores(cores) or {}, _parse_installs(installs), _parse_pretest(pretest)
+    data = run_on_dxf(read_upload(file), lambda path: weekly_workbook(load_fixed(path), typed, done, readings, Path(file.filename).stem))
+    name = f"{Path(file.filename).stem}_weekly_report.xlsx"
+    return Response(content=data, media_type=XLSX_MIME,
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
 
 
 @app.post("/export-sheet")
@@ -313,13 +368,14 @@ def export_pretest(file: UploadFile = File(...), pretest: str = Form("{}")):
 
 @app.post("/export-offline")
 def export_offline(file: UploadFile = File(...), cores: str = Form("{}"), pretest: str = Form("{}"),
-                   installs: str = Form("{}"), app_url: str = Form("")):
+                   installs: str = Form("{}"), app_url: str = Form(""), sync: str = Form("{}")):
     """One HTML file with the map and field tools, for a phone with no internet."""
     typed = _parse_cores(cores)
     readings = _parse_pretest(pretest)
     done = _parse_installs(installs)
     html = run_on_dxf(read_upload(file), lambda path: build_offline_html(
-        path, title=file.filename, cores=typed, pretest=readings, installs=done, app_url=app_url[:300]))
+        path, title=file.filename, cores=typed, pretest=readings, installs=done, app_url=app_url[:300],
+        sync=_parse_sync(sync)))
     name = f"{Path(file.filename).stem}_offline.html"
     return Response(
         content=html.encode("utf-8"),

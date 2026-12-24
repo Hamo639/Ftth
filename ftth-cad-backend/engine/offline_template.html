@@ -30,7 +30,9 @@
   button { cursor:pointer; transition:transform .12s ease, background-color .15s ease, color .15s ease; }
   button:active { transform:scale(.97); }
   svg.i { width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-  #map { position:fixed; inset:0; bottom:calc(var(--tabs) + env(safe-area-inset-bottom)); touch-action:none; display:block; }
+  #map, #melayer { position:fixed; inset:0; bottom:calc(var(--tabs) + env(safe-area-inset-bottom)); touch-action:none; display:block; }
+  #melayer { pointer-events:none; z-index:1; }
+  .fab.follow { background:var(--blue); color:#fff; }
 
   /* top bar */
   .bar { position:fixed; top:0; left:0; right:0; padding:10px; padding-top:max(10px, env(safe-area-inset-top));
@@ -95,6 +97,40 @@
   textarea { resize:vertical; min-height:64px; }
   .warn { margin-top:10px; padding:10px 12px; border-radius:12px; background:var(--amber-soft); color:var(--amber-ink); font-size:13px; direction:rtl; font-weight:600; }
   .warn.red { background:var(--red-soft); color:var(--red-ink); }
+  .rc-h { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 14px 8px; direction:rtl; font-size:15px; }
+  .rc-h input { border:1px solid var(--line); background:var(--soft); border-radius:10px; padding:7px 9px; font-size:14px; color:var(--ink); }
+  .rc-h .cnt { background:var(--red); color:#fff; border-radius:99px; padding:2px 10px; font-size:13px; font-weight:800; }
+  .rc-n { display:flex; flex-wrap:wrap; gap:8px; padding:2px 14px 4px; direction:rtl; }
+  .rc-n span { background:var(--soft); border-radius:12px; padding:8px 12px; font-size:12.5px; color:var(--muted); font-weight:600; }
+  .rc-n span b { display:block; font-size:20px; color:var(--ink); }
+  .rc-n span.bad b { color:var(--red); }
+  .rv-i { display:flex; gap:10px; align-items:flex-start; width:100%; border:0; border-top:1px solid var(--line); background:none; padding:10px 14px; text-align:right; direction:rtl; font-size:13.5px; line-height:1.55; color:var(--ink2); }
+  .rv-i i { width:10px; height:10px; border-radius:5px; margin-top:6px; flex:none; } .rv-i i.r { background:var(--red); } .rv-i i.a { background:var(--amber); }
+  .rv-i b { color:var(--ink); } .rv-i small { color:var(--muted); }
+  .rv-more { width:100%; border:0; border-top:1px solid var(--line); background:none; padding:11px; font-weight:700; color:var(--blue-ink); font-size:13.5px; }
+  .rv.ok { padding:14px; text-align:center; color:var(--green); font-weight:700; direction:rtl; }
+  .fab.sync { position:relative; } .fab.sync b { position:absolute; top:4px; left:4px; min-width:16px; height:16px; border-radius:8px; background:var(--amber); color:#fff; font-size:9.5px; line-height:16px; padding:0 3px; }
+  .fab.sync.ok { color:var(--green); } .fab.sync.wait, .fab.sync.warn { color:var(--amber); } .fab.sync.bad { color:var(--red); } .fab.sync.off { color:var(--faint); }
+  .fab.sync.busy svg { animation:spin 1s linear infinite; } @keyframes spin { to { transform:rotate(360deg); } }
+  .phs { display:flex; gap:8px; overflow-x:auto; padding:6px 0 4px; }
+  .ph-t, .ph-add { flex:none; width:74px; height:74px; border-radius:12px; border:1px solid var(--line); background:var(--soft) center/cover no-repeat; position:relative; }
+  .ph-t i { position:absolute; bottom:3px; left:3px; font-style:normal; font-size:12px; }
+  .ph-add { display:grid; place-items:center; font-size:26px; color:var(--blue); cursor:pointer; border-style:dashed; }
+  .ph-view { position:fixed; inset:0; z-index:90; background:rgba(2,6,23,.92); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:16px; }
+  .ph-view img { max-width:100%; max-height:75vh; border-radius:12px; }
+  .ph-cap { color:#e2e8f0; font-size:13px; direction:rtl; }
+  .ph-del { border:0; border-radius:12px; padding:10px 18px; background:#334155; color:#fff; font-weight:700; }
+  #walk { position:fixed; left:10px; right:10px; bottom:calc(var(--tabs) + 10px + env(safe-area-inset-bottom)); z-index:6; display:none; background:var(--card); border:1px solid var(--line);
+    border-radius:18px; box-shadow:var(--shadow-lg); direction:rtl; overflow:hidden; }
+  #walk.show { display:block; }
+  #walk .w-top { display:flex; align-items:center; gap:8px; padding:10px 12px 4px; font-size:13.5px; } #walk .w-top b { flex:1; } #walk .w-top span { color:var(--muted); font-size:12.5px; }
+  #walk .w-x { border:0; background:var(--soft); border-radius:50%; width:30px; height:30px; color:var(--muted); }
+  #walk .w-it { display:flex; gap:10px; padding:6px 14px 10px; font-size:14px; line-height:1.55; } #walk .w-it i { width:10px; height:10px; border-radius:5px; margin-top:7px; flex:none; }
+  #walk .w-it i.r { background:var(--red); } #walk .w-it i.a { background:var(--amber); } #walk .w-it small { color:var(--muted); }
+  #walk .w-acts { display:grid; grid-template-columns:repeat(4, 1fr); border-top:1px solid var(--line); }
+  #walk .w-acts button { border:0; background:none; padding:12px 4px; font-weight:700; font-size:13px; color:var(--ink2); } #walk .w-acts button + button { border-right:1px solid var(--line); }
+  #walk .w-acts .w-ok { color:var(--green); }
+  body:has(#walk.show) #legend { display:none !important; }
   .xk { display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; background:var(--soft); border-radius:12px; padding:4px; margin-top:8px; direction:rtl; }
   .xk button { border:0; background:none; border-radius:9px; padding:9px 2px; font-size:12.5px; font-weight:700; color:var(--muted); }
   .xk button.on { background:var(--card); color:var(--blue-ink); box-shadow:var(--shadow); }
@@ -204,6 +240,8 @@
 </head>
 <body>
 <canvas id="map"></canvas>
+<canvas id="melayer"></canvas>
+<div id="walk"></div>
 
 <div class="bar">
   <button class="sq" id="apphome" hidden title="الرسومات"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><path d="M17.5 14v7M14 17.5h7"/></svg></button>
@@ -226,6 +264,7 @@
   <button class="fab" id="zin" title="تكبير"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
   <button class="fab" id="zout" title="تصغير"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
   <button class="fab" id="fit" title="الرسمة كلها"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <button class="fab sync off" id="sync" title="التزامن مع الموقع"><svg class="i" viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5H7z"/></svg><b></b></button>
   <button class="fab" id="theme" title="ليلي / نهاري"><svg class="i" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
 </div>
 
@@ -291,7 +330,7 @@ mergeState({
   i: Object.fromEntries(Object.entries(D.install_seed || {}).map(([k, e]) => [k, { s: e.status || null, c: e.cableStatus ?? e.cable_status ?? null, a: e.cableActual ?? e.cable_actual ?? null, n: e.note || "", t: e.updatedAt || e.updated_at || "" }])),
   p: D.pretest_seed || {},
 });
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("مش قادر أحفظ على الموبايل"); } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("مش قادر أحفظ على الموبايل"); } if (window.__syncReady) syncSoon(); };
 save();
 const statusOf = (id) => (S.b[id] && S.b[id].s) || "not_started";
 const check = (b) => { const e = S.b[b.id]; if (!e || !e.c || e.s === "not_started" || e.s === "no_cores") return false; const f = e.f || parseInt(b.fl) || 0; return f > 0 && e.c >= f; };
@@ -315,7 +354,8 @@ let W = 0, H = 0, dpr = 1, view = { cx: D.size[0] / 2, cy: D.size[1] / 2, k: 1 }
 let mode = "status", onlyX = "", me = null, selected = null, blink = true, tab = "map";
 function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight - (document.querySelector(".tabs").offsetHeight || 0);
-  cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px"; draw();
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px";
+  mcv.width = W * dpr; mcv.height = H * dpr; mcv.style.width = W + "px"; mcv.style.height = H + "px"; draw();
 }
 function fit() { view = { cx: D.size[0] / 2, cy: D.size[1] / 2, k: Math.min(W / D.size[0], (H - 120) / D.size[1]) * 0.95 }; draw(); }
 const sx = (x) => (x - view.cx) * view.k + W / 2, sy = (y) => H / 2 - (y - view.cy) * view.k;
@@ -411,19 +451,100 @@ function drawNow() {
   if (wm < 260) for (const b of B) { if (onlyX && b.xb !== onlyX) continue; const X = sx(b.x), Y = sy(b.y); if (X > -40 && Y > -10 && X < W + 40 && Y < H + 10) label(b.id.replace(/^A-H_/, ""), X, Y - 12, 11, P.ink); }
   if (wm < 130) for (const d of DV) { if (d.k === "X" || (onlyX && d.xb !== onlyX)) continue; const X = sx(d.x), Y = sy(d.y); if (X > -40 && Y > -10 && X < W + 40 && Y < H + 10) label(d.n, X + 18, Y + 1, 10, P.ink2, 500); }
   for (const [lbl, z] of Object.entries(xLabels)) { if (onlyX && lbl !== onlyX) continue; label(lbl, sx(z.c[0]), sy(z.c[1]), Math.max(12, Math.min(20, 2600 / wm)), D.colors[lbl] || P.ink, 800); }
-  if (me) {
-    const X = sx(me.x), Y = sy(me.y), acc = Math.max(8, me.acc * 10 * view.k);
-    ctx.beginPath(); ctx.arc(X, Y, acc, 0, 7); ctx.fillStyle = "rgba(37,99,235,.12)"; ctx.fill();
-    if (me.heading != null) { const a = (me.heading - 90) * Math.PI / 180; ctx.beginPath(); ctx.moveTo(X + Math.cos(a) * 20, Y + Math.sin(a) * 20); ctx.lineTo(X + Math.cos(a + 2.5) * 10, Y + Math.sin(a + 2.5) * 10); ctx.lineTo(X + Math.cos(a - 2.5) * 10, Y + Math.sin(a - 2.5) * 10); ctx.closePath(); ctx.fillStyle = "#2563eb"; ctx.fill(); }
-    ctx.beginPath(); ctx.arc(X, Y, 8, 0, 7); ctx.fillStyle = me.manual ? "#7c3aed" : P.me; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = P.halo; ctx.stroke();
-  }
+  drawTags();
   if (selected) {
     const X = sx(selected.x), Y = sy(selected.y);
     ctx.beginPath(); ctx.arc(X, Y, 14, 0, 7); ctx.lineWidth = 3; ctx.strokeStyle = P.ink; ctx.stroke();
   }
   legend();
+  drawMe();
 }
 setInterval(() => { if (tab === "map" && faulty().length) { blink = !blink; draw(); } }, 600);
+
+// ---------- notes on the map: what was done, written next to each box / building ----------
+// Install view: a tag beside every box that has something recorded (box / cable installed, a
+// problem, a note, the actual cable length). Cores view: a tag on buildings with a problem or a note.
+// Problems first; tags that would cover another tag are left out until you zoom in.
+let TAGS = [];
+const TAG_TONE = { green: ["#15803d", "#fff"], amber: ["#b45309", "#fff"], red: ["#dc2626", "#fff"], blue: ["#1d4ed8", "#fff"], grey: ["#475569", "#fff"] };
+function boxTag(d) {
+  const i = S.i[d.key]; if (!i) return null;
+  const box = i.s, cab = i.c, dl = design(d);
+  let tone, state;
+  if (box === "problem" || cab === "problem") { tone = "red"; state = box === "problem" && cab === "problem" ? "مشكلة بوكس + كابل" : box === "problem" ? "مشكلة في البوكس" : "مشكلة في الكابل"; }
+  else if (box === "installed" && cab === "installed") { tone = "green"; state = "✓ بوكس + كابل"; }
+  else if (box === "installed") { tone = "amber"; state = "✓ بوكس · لسه الكابل"; }
+  else if (cab === "installed") { tone = "amber"; state = "✓ كابل · لسه البوكس"; }
+  else if (i.n) { tone = "grey"; state = "ملاحظة"; }
+  else return null;
+  const len = i.a != null ? `كابل ${i.a} م${dl != null && +i.a !== dl ? ` (رسمة ${dl})` : ""}` : "";
+  const note = [i.n || "", len].filter(Boolean).join(" · ");
+  return { tone, title: d.n, state, note, prio: tone === "red" ? 0 : i.n ? 1 : 2, item: d, kind: "box" };
+}
+function buildingTag(b) {
+  const e = S.b[b.id]; if (!e) return null;
+  const s = e.s || "not_started";
+  if (s !== "blocked" && !e.n) return null;
+  const tone = s === "blocked" ? "red" : "blue";
+  return { tone, title: b.id.replace(/^A-[A-Z]+_/, ""), state: s === "blocked" ? "مشكلة" : SA[s] || "", note: e.n || "", prio: s === "blocked" ? 0 : 1, item: b, kind: "building" };
+}
+function drawTags() {
+  TAGS = [];
+  if (tab !== "map") return;
+  const wm = widthM();
+  const list = [];
+  if (mode === "install") {
+    for (const d of DV) {
+      if (!installable(d) || (onlyX && d.xb !== onlyX)) continue;
+      const X = sx(d.x), Y = sy(d.y); if (X < -150 || Y < -60 || X > W + 150 || Y > H + 60) continue;
+      const t = boxTag(d); if (!t) continue;
+      if (t.prio > 0 && wm > 450) continue;          // zoomed out: problems only
+      if (wm > 1600) continue;
+      t.X = X; t.Y = Y; list.push(t);
+    }
+  } else if (mode === "status") {
+    if (wm > 900) return;
+    for (const b of B) {
+      if (onlyX && b.xb !== onlyX) continue;
+      const X = sx(b.x), Y = sy(b.y); if (X < -150 || Y < -60 || X > W + 150 || Y > H + 60) continue;
+      const t = buildingTag(b); if (!t) continue;
+      if (t.prio > 0 && wm > 400) continue;
+      t.X = X; t.Y = Y; list.push(t);
+    }
+  } else return;
+  list.sort((a, b) => a.prio - b.prio);
+  const placed = [], font1 = "700 12.5px system-ui, Segoe UI, Roboto, Arial", font2 = "500 11.5px system-ui, Segoe UI, Roboto, Arial";
+  const short = (t, n) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
+  ctx.save(); ctx.textBaseline = "middle";
+  for (const t of list) {
+    const line1 = `${t.title}  ${t.state}`, line2 = t.note ? short(t.note, 34) : "";
+    ctx.font = font1; let w = ctx.measureText(line1).width;
+    if (line2) { ctx.font = font2; w = Math.max(w, ctx.measureText(line2).width); }
+    w += 20; const h = line2 ? 40 : 24;
+    // above the box, or below it if there is no room
+    let x0 = Math.round(t.X - w / 2), y0 = Math.round(t.Y - 14 - h);
+    if (y0 < 70) y0 = Math.round(t.Y + 14);
+    x0 = Math.max(6, Math.min(W - w - 6, x0));
+    const r = [x0 - 3, y0 - 3, x0 + w + 3, y0 + h + 3];
+    if (placed.some((p) => r[0] < p[2] && r[2] > p[0] && r[1] < p[3] && r[3] > p[1])) continue;
+    placed.push(r);
+    const [bg, fg] = TAG_TONE[t.tone];
+    // pointer to the box
+    const below = y0 > t.Y, px = Math.max(x0 + 10, Math.min(x0 + w - 10, t.X));
+    ctx.beginPath(); ctx.moveTo(px - 6, below ? y0 + 1 : y0 + h - 1); ctx.lineTo(t.X, below ? t.Y + 6 : t.Y - 6); ctx.lineTo(px + 6, below ? y0 + 1 : y0 + h - 1); ctx.closePath();
+    ctx.fillStyle = bg; ctx.fill();
+    // the tag
+    ctx.shadowColor = "rgba(15,23,42,.28)"; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x0, y0, w, h, 9) : ctx.rect(x0, y0, w, h); ctx.fillStyle = bg; ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.fillStyle = fg; ctx.textAlign = "center"; ctx.direction = "rtl";
+    ctx.font = font1; ctx.fillText(line1, x0 + w / 2, y0 + (line2 ? 13 : h / 2));
+    if (line2) { ctx.font = font2; ctx.globalAlpha = 0.92; ctx.fillText(line2, x0 + w / 2, y0 + 29); ctx.globalAlpha = 1; }
+    ctx.direction = "ltr";
+    TAGS.push({ r: [x0, y0, x0 + w, y0 + h], t });
+  }
+  ctx.restore();
+}
 
 function setLegend(el, html) { if (html !== legendHtml) { legendHtml = html; el.innerHTML = html; } }
 function legend() {
@@ -460,7 +581,7 @@ cv.addEventListener("pointermove", (e) => {
   }
   if (!drag) return;
   if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 6) moved = true;
-  if (moved) { view.cx = drag.cx - (e.clientX - drag.x) / view.k; view.cy = drag.cy + (e.clientY - drag.y) / view.k; draw(); }
+  if (moved) { if (follow) setFollow(false); view.cx = drag.cx - (e.clientX - drag.x) / view.k; view.cy = drag.cy + (e.clientY - drag.y) / view.k; draw(); }
 });
 const end = (e) => {
   pts.delete(e.pointerId);
@@ -474,7 +595,9 @@ const clampK = (k) => Math.max(Math.min(W / D.size[0], H / D.size[1]) * 0.3, Mat
 function zoomAt(f, X, Y) { const x = wx(X), y = wy(Y); view.k = clampK(view.k * f); view.cx = x - (X - W / 2) / view.k; view.cy = y + (Y - H / 2) / view.k; draw(); }
 
 function tap(X, Y) {
-  if (pickStart) { const dest = pickStart; pickStart = null; me = { x: wx(X), y: wy(Y), acc: 3, manual: true }; draw(); startNav(dest.item, dest.label); return; }
+  if (pickStart) { const dest = pickStart; pickStart = null; me = { x: wx(X), y: wy(Y), acc: 3, manual: true }; LOC.x = LOC.y = LOC.fx = LOC.fy = null; draw(); startNav(dest.item, dest.label); return; }
+  const hitTag = TAGS.slice().reverse().find(({ r }) => X >= r[0] && X <= r[2] && Y >= r[1] && Y <= r[3]);
+  if (hitTag) { open({ kind: hitTag.t.kind, item: hitTag.t.item }); return; }
   const wm = widthM();
   let best = null, bd = 22;
   for (const d of DV) {
@@ -529,6 +652,7 @@ function renderBuilding(b) {
       <div class="ilist">${boxes.map(boxRowHtml).join("")}</div>` : `<div class="sec"><span>مفيش بوكس على العمارة دي</span></div>`}
     <div class="box-head"><div><small>الأدوار (الديزاين)</small><b>${esc(b.fl || "—")}</b></div><div><small>PON users</small><b>${esc(b.users || "—")}</b></div><div><small>البورتات</small><b>${ports}</b></div></div>
     ${b.name ? `<div class="row" style="margin-top:8px"><span>الاسم / العنوان</span><span>${esc(b.name)}</span></div>` : ""}
+    <div id="phb"></div>
     ${direction(b)}
     <button class="btn blue" id="nav-go">🧭 ودّيني للعمارة دي</button>`;
   const upd = (patch) => { const cur = S.b[b.id] || { s: "not_started", c: null, f: null, n: "" }; S.b[b.id] = { ...cur, ...patch, t: new Date().toISOString() }; if (S.b[b.id].s === "not_started") S.b[b.id].c = null; if (S.b[b.id].s === "no_cores") S.b[b.id].c = 0; save(); draw(); };
@@ -539,6 +663,7 @@ function renderBuilding(b) {
   body.querySelector("#f-f").oninput = (ev) => upd({ f: num(ev.target.value) });
   body.querySelector("#f-n").oninput = (ev) => upd({ n: ev.target.value });
   bindBoxRows(body, () => renderBuilding(b));
+  photoBlock(body.querySelector("#phb"), b.id);
   body.querySelector("#nav-go").onclick = () => startNav(b, b.id);
 }
 
@@ -591,6 +716,7 @@ function renderBox(d) {
       ${d.cl ? `<div class="row"><span>طول الكابل</span><span>${esc(d.cl)} م</span></div>` : ""}
     </div>
     ${installBlock(d)}
+    <div id="phb"></div>
     <button class="btn blue" id="nav-go">🧭 ودّيني للبوكس ده</button>
     ${b ? `<button class="btn ghost" id="to-b">🏢 العمارة ${esc(b.id)}</button>` : ""}
     ${d.k === "X" && PT[d.n] ? `<button class="btn blue" id="to-pt">Pretest ${esc(d.n)}</button>` : ""}
@@ -602,6 +728,7 @@ function renderBox(d) {
         <button class="btn red" id="rep">⚠ سجّل عطل</button>`}
     </div>`;
   bindInstall(d);
+  photoBlock(body.querySelector("#phb"), d.key);
   body.querySelector("#nav-go").onclick = () => startNav(d, d.key);
   if (b) body.querySelector("#to-b").onclick = () => { goTo(b); open({ kind: "building", item: b }); };
   const toPt = body.querySelector("#to-pt"); if (toPt) toPt.onclick = () => pretestX(d.n);
@@ -673,7 +800,7 @@ function pretestX(x) {
   body.querySelectorAll("input[data-f]").forEach((el) => {
     el.oninput = () => el.classList.toggle("bad", Number.isNaN(parsePower(el.value)));
     el.onchange = () => { const v = parsePower(el.value); if (Number.isNaN(v)) { toast("اكتب رقم بس"); return; }
-      S.p[x] = S.p[x] || {}; if (v == null) delete S.p[x][el.dataset.f]; else { S.p[x][el.dataset.f] = v; el.value = v; } S.pt = new Date().toISOString(); save(); refresh(); };
+      S.p[x] = S.p[x] || {}; if (v == null) delete S.p[x][el.dataset.f]; else { S.p[x][el.dataset.f] = v; el.value = v; } S.pt = new Date().toISOString(); S.pd = S.pd || {}; S.pd[x + "#" + el.dataset.f] = 1; save(); refresh(); };
     el.onkeydown = (ev) => { if (ev.key === "Enter") el.blur(); };
   });
   body.querySelector("#pt-back").onclick = () => { closeSheet(); setTab("pretest"); };
@@ -1290,6 +1417,124 @@ function pagePretest() {
   bindX();
 }
 
+// ---------- review: numbers that need a second look before you sign ----------
+const shortId = (id) => String(id).replace(/^A-[A-Z]+_/, "");
+function reviewList() {
+  const out = [], inX = (x) => !onlyX || x === onlyX;
+  for (const b of B) {
+    if (!inX(b.xb)) continue;
+    const e = S.b[b.id]; if (!e) continue;
+    const s = e.s || "not_started", own = (boxesOf.get(b.h) || []).filter((d) => d.k === "F");
+    if (s === "blocked") out.push({ sev: 0, kind: "building", item: b, x: b.xb, what: shortId(b.id), text: "مشكلة مفتوحة" + (e.n ? ": " + e.n : "") });
+    if ((s === "done" || s === "duct") && e.c == null) out.push({ sev: 1, kind: "building", item: b, x: b.xb, what: shortId(b.id), text: "الكور خلصت ومفيش عدد كور متسجل" });
+    if (check(b)) out.push({ sev: 1, kind: "building", item: b, x: b.xb, what: shortId(b.id), text: `الكور (${e.c}) قد أو أكتر من الأدوار (${e.f || b.fl})` });
+    if ((s === "done" || s === "duct") && own.length && !own.some((d) => (S.i[d.key] || {}).s === "installed"))
+      out.push({ sev: 1, kind: "building", item: b, x: b.xb, what: shortId(b.id), text: `الكور خلصت والبوكس (${own.map((d) => d.n).join(", ")}) لسه ماتسجلش` });
+  }
+  for (const d of DV) {
+    if (!installable(d) || !inX(d.xb)) continue;
+    const i = S.i[d.key]; if (!i) continue;
+    if (i.s === "problem") out.push({ sev: 0, kind: "box", item: d, x: d.xb, what: d.n, text: "مشكلة في البوكس" + (i.n ? ": " + i.n : "") });
+    if (i.c === "problem") out.push({ sev: 0, kind: "box", item: d, x: d.xb, what: d.n, text: "مشكلة في الكابل" + (i.n ? ": " + i.n : "") });
+    if (i.c === "installed" && i.s !== "installed") out.push({ sev: 1, kind: "box", item: d, x: d.xb, what: d.n, text: "الكابل متسجل اتركب والبوكس لسه" });
+    const dl = design(d);
+    if (i.a != null && dl != null && +i.a !== dl) out.push({ sev: 1, kind: "box", item: d, x: d.xb, what: d.n, text: `الكابل الفعلي ${i.a} م والرسمة ${dl} م` });
+  }
+  for (const d of faulty()) if (inX(d.xb)) out.push({ sev: 0, kind: "box", item: d, x: d.xb, what: d.n, text: "عطل مفتوح" + (S.f[d.key].n ? ": " + S.f[d.key].n : "") });
+  return out.sort((a, b) => a.sev - b.sev || (parseInt(a.x.slice(1)) || 999) - (parseInt(b.x.slice(1)) || 999));
+}
+
+// ---------- today's receipt: what you received on a day, as a WhatsApp message and a signed sheet ----------
+const dayOf = (t) => { if (!t) return ""; const d = new Date(t); return isNaN(d) ? "" : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const todayStr = () => dayOf(new Date().toISOString());
+let receiptDay = null;
+function receiptOf(day) {
+  const per = new Map(), get = (x) => { if (!per.has(x)) per.set(x, { cores: [], boxes: [], cables: [], problems: [] }); return per.get(x); };
+  for (const b of B) {
+    const e = S.b[b.id]; if (!e || dayOf(e.t) !== day || (onlyX && b.xb !== onlyX)) continue;
+    const g = get(b.xb);
+    if (e.s === "done" || e.s === "duct") g.cores.push({ b, n: e.c ?? null, duct: e.s === "duct", note: e.n || "" });
+    else if (e.s === "blocked") g.problems.push({ what: shortId(b.id), text: e.n || "مشكلة في العمارة" });
+  }
+  for (const d of DV) {
+    const i = S.i[d.key]; if (!i || !installable(d) || dayOf(i.t) !== day || (onlyX && d.xb !== onlyX)) continue;
+    const g = get(d.xb);
+    if (i.s === "installed") g.boxes.push({ d, note: i.n || "" });
+    if (i.c === "installed") g.cables.push({ d, m: i.a != null ? +i.a : design(d) || 0, design: design(d), typed: i.a != null, note: i.n || "" });
+    if (i.s === "problem" || i.c === "problem") g.problems.push({ what: d.n, text: (i.s === "problem" ? "البوكس" : "الكابل") + (i.n ? ": " + i.n : " فيه مشكلة") });
+  }
+  const xs = [...per.keys()].sort((a, b) => (parseInt(a.slice(1)) || 999) - (parseInt(b.slice(1)) || 999));
+  const tot = { bld: 0, cores: 0, boxes: 0, cables: 0, m: 0, problems: 0 };
+  for (const x of xs) { const g = per.get(x); tot.bld += g.cores.length; tot.cores += g.cores.reduce((n, c) => n + (c.n || 0), 0); tot.boxes += g.boxes.length; tot.cables += g.cables.length; tot.m += g.cables.reduce((n, c) => n + c.m, 0); tot.problems += g.problems.length; }
+  return { day, xs, per, tot };
+}
+const dayAr = (day) => { const [y, m, d] = day.split("-"); return `${+d}/${+m}/${y}`; };
+function receiptText(r) {
+  const L = [`📋 استلام ${dayAr(r.day)} — ${D.title.replace(/\.dxf$/i, "").replace(/_LLD.*$/i, "")}`];
+  for (const x of r.xs) {
+    const g = r.per.get(x); L.push("", `*${x}*`);
+    if (g.cores.length) L.push(`• كور: ${g.cores.map((c) => `${shortId(c.b.id)} (${c.n ?? "؟"}${c.duct ? " مواسير" : ""})`).join(" · ")}  ← ${g.cores.length} عمارة · ${g.cores.reduce((n, c) => n + (c.n || 0), 0)} كور`);
+    if (g.boxes.length) L.push(`• بوكسات: ${g.boxes.map((b) => b.d.n).join(", ")}  ← ${g.boxes.length}`);
+    if (g.cables.length) L.push(`• كابلات: ${g.cables.map((c) => `${c.d.n} ${c.m}م`).join(", ")}  ← ${g.cables.length} · ${c2(g.cables)} م`);
+    if (g.problems.length) L.push(`⚠ مشاكل: ${g.problems.map((p) => `${p.what} ${p.text}`).join(" · ")}`);
+  }
+  const t = r.tot;
+  L.push("", `*الإجمالي:* ${t.bld} عمارة · ${t.cores} كور · ${t.boxes} بوكس · ${t.cables} كابل · ${t.m} م${t.problems ? ` · ${t.problems} مشكلة` : ""}`);
+  return L.join("\n");
+}
+const c2 = (cables) => cables.reduce((n, c) => n + c.m, 0);
+async function shareReceipt(r) {
+  const text = receiptText(r);
+  try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(text); toast("اتنسخت ✓ الصقها في واتساب"); }
+  catch (e) { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); toast("اتنسخت ✓ الصقها في واتساب"); }
+}
+function receiptSheet(r) {
+  const rows = [];
+  for (const x of r.xs) {
+    const g = r.per.get(x); let k = 0;
+    const add = (v, fill) => rows.push({ v, shade: false, fill: fill || {}, left: [7], bold: [1] });
+    g.cores.forEach((c) => add([x, "كور", c.b.id, c.b.fl ? c.b.fl + " أدوار" : "", c.n ?? "؟", "", [c.duct ? "مواسير" : "", c.note].filter(Boolean).join(" · ")], { 2: "green" }));
+    g.boxes.forEach((b) => add([x, "بوكس", b.d.n, (byH.get(b.d.bl) || {}).id || "", 1, "", b.note], { 2: "blue" }));
+    g.cables.forEach((c) => add([x, "كابل", c.d.n, (byH.get(c.d.bl) || {}).id || "", 1, c.m, [c.typed && c.design != null && c.m !== c.design ? `الرسمة ${c.design} م` : "", c.note].filter(Boolean).join(" · ")], c.typed && c.design != null && c.m !== c.design ? { 2: "blue", 6: "amber" } : { 2: "blue" }));
+    g.problems.forEach((p) => add([x, "مشكلة", p.what, "", "", "", p.text], { 2: "red", 7: "red" }));
+    k++;
+  }
+  const t = r.tot;
+  const sh = plainSheet("Receipt " + r.day, `محضر استلام ${dayAr(r.day)} — ${D.title.replace(/\.dxf$/i, "")}`, ["X", "النوع", "العنصر", "العمارة / الأدوار", "العدد / الكور", "الطول (م)", "ملاحظات"],
+    [8, 10, 16, 16, 13, 11, 40], rows, { 2: "الإجمالي", 3: `${t.bld} عمارة · ${t.cores} كور`, 4: `${t.boxes} بوكس`, 5: `${t.cables} كابل`, 6: t.m });
+  const sign = { f: { b: 1, sz: 12 }, h: "left" };
+  sh.rows.push([], [], [["توقيع المهندس: ..............................", sign], "", "", ["توقيع المقاول: ..............................", sign]]);
+  sh.heights[sh.rows.length] = 30;
+  return sh;
+}
+function receiptCard() {
+  const day = receiptDay || todayStr(), r = receiptOf(day), t = r.tot, any = t.bld + t.boxes + t.cables + t.problems;
+  return `<div class="card rc"><div class="rc-h"><b>📋 استلام يوم</b><input type="date" id="rc-day" value="${day}" max="${todayStr()}"></div>
+    ${any ? `<div class="rc-n"><span><b>${t.bld}</b>عمارة</span><span><b>${t.cores}</b>كور</span><span><b>${t.boxes}</b>بوكس</span><span><b>${t.cables}</b>كابل · ${t.m} م</span>${t.problems ? `<span class="bad"><b>${t.problems}</b>مشكلة</span>` : ""}</div>
+    <div class="two" style="padding:0 12px 12px"><button class="btn green" id="rc-wa">📤 رسالة واتساب</button><button class="btn ghost" id="rc-xl">⬇ محضر Excel</button></div>`
+    : `<div class="empty" style="padding:18px 12px">مفيش حاجة اتسجلت في اليوم ده${onlyX ? " على " + esc(onlyX) : ""}</div>`}</div>`;
+}
+function reviewCard() {
+  const list = reviewList(); if (!list.length) return `<div class="card rv ok">✓ مفيش حاجة محتاجة مراجعة${onlyX ? " على " + esc(onlyX) : ""}</div>`;
+  const show = reviewAll ? list : list.slice(0, 6);
+  return `<div class="card rv"><div class="rc-h"><b>⚠ محتاج مراجعة</b><span class="cnt">${list.length}</span></div>
+    <div style="padding:0 12px 6px"><button class="btn green" id="walk-go" style="margin-top:0">🚶 ابدأ جولة الاستلام</button></div>
+    ${show.map((it, k) => `<button class="rv-i" data-rv="${k}"><i class="${it.sev ? "a" : "r"}"></i><span><b>${esc(it.what)}</b> <small>${esc(it.x)}</small><br>${esc(it.text)}</span></button>`).join("")}
+    ${list.length > 6 ? `<button class="rv-more" id="rv-more">${reviewAll ? "أقل" : `عرض الكل (${list.length})`}</button>` : ""}</div>`;
+}
+let reviewAll = false;
+function bindReceipt() {
+  const dayEl = page.querySelector("#rc-day");
+  if (dayEl) dayEl.onchange = () => { receiptDay = dayEl.value || null; renderPage(); };
+  const r = () => receiptOf(receiptDay || todayStr());
+  const wa = page.querySelector("#rc-wa"); if (wa) wa.onclick = () => shareReceipt(r());
+  const xl = page.querySelector("#rc-xl"); if (xl) xl.onclick = () => { try { const rr = r(); saveFile(xlsx([receiptSheet(rr)]), `استلام_${rr.day}${onlyX ? "_" + onlyX : ""}.xlsx`); } catch (e) { toast("حصلت مشكلة: " + e.message, 6000); } };
+  const list = reviewList();
+  page.querySelectorAll("[data-rv]").forEach((el) => el.onclick = () => { const it = (reviewAll ? list : list.slice(0, 6))[+el.dataset.rv]; setTab("map"); goTo(it.item); open({ kind: it.kind, item: it.item }); });
+  const more = page.querySelector("#rv-more"); if (more) more.onclick = () => { reviewAll = !reviewAll; renderPage(); };
+}
+
 let xlKind = "combined";
 function pageSummary() {
   const n = Object.fromEntries(STATUSES.map(([id]) => [id, 0])); let cores = 0;
@@ -1301,6 +1546,7 @@ function pageSummary() {
   const xs = Object.keys(D.colors).filter((x) => !onlyX || x === onlyX);
   page.innerHTML = `<div class="ph"><h1>الملخص <small>${esc(D.title)}</small></h1><div class="tools" style="justify-content:flex-end">${xSelect()}</div></div>
     <div class="tiles">${tileHtml("عماير الكور خلصت", doneB, base)}${tileHtml("كور اتفتحت", cores, null)}${tileHtml("بوكسات اتركبت", st("s"), bx.length)}${tileHtml("كابلات اتركبت", st("c"), bx.length)}</div>
+    <div class="cards">${syncCard()}${receiptCard()}${reviewCard()}</div>
     <div class="cards"><div class="card" style="padding:4px 12px">
       <table>${STATUSES.map(([id, ar, c]) => `<tr><td><span style="color:${c}">●</span> ${ar}</td><td>${n[id]}</td></tr>`).join("")}
       <tr><td style="color:#dc2626">أعطال مفتوحة</td><td>${f.length}</td></tr></table></div>
@@ -1328,6 +1574,9 @@ function pageSummary() {
   page.querySelector("#bk-out").onclick = backupOut;
   page.querySelector("#bk-in").onclick = backupIn;
   const ah = page.querySelector("#app-home"); if (ah) ah.onclick = () => window.FTTH_APP.home();
+  bindReceipt();
+  const wg = page.querySelector("#walk-go"); if (wg) wg.onclick = startWalk;
+  const sn = page.querySelector("#sync-now"); if (sn) sn.onclick = () => syncNow(true);
   bindX();
 }
 
@@ -1526,36 +1775,367 @@ function latLonToUtm(lat, lon, zone) {
   if (!D.north) y += 10000000;
   return [x, y];
 }
-let watching = null, centred = false;
+// ---------- my location: smooth dot, compass arrow that turns as you turn, follow mode ----------
+// Drawn on its own layer (#melayer) so it can move every frame without redrawing the whole map.
+const mcv = document.getElementById("melayer"), mctx = mcv.getContext("2d");
+let watching = null, centred = false, follow = false;
+const LOC = { x: null, y: null, fx: null, fy: null, t0: 0, from: null, heading: null, shown: null, compass: false, lastCompass: 0, gpsHeading: null, pulse: 0 };
+const angDiff = (a, b) => ((((b - a) % 360) + 540) % 360) - 180;          // shortest turn from a to b, -180..180
+
+function onFix(x, y) {
+  // glide from where the dot is now to the new fix, no jumps
+  LOC.from = LOC.x == null ? { x, y } : { x: LOC.x, y: LOC.y };
+  LOC.fx = x; LOC.fy = y; LOC.t0 = performance.now();
+  if (LOC.x == null) { LOC.x = x; LOC.y = y; }
+  meLoop();
+}
+let meRaf = 0;
+function meLoop() { if (!meRaf) meRaf = requestAnimationFrame(meStep); }
+function meStep(now) {
+  meRaf = 0;
+  if (!me) { drawMe(); return; }
+  let busy = false;
+  if (LOC.fx != null && !me.manual) {
+    const t = Math.min(1, (now - LOC.t0) / 700), e = 1 - Math.pow(1 - t, 3);
+    LOC.x = LOC.from.x + (LOC.fx - LOC.from.x) * e; LOC.y = LOC.from.y + (LOC.fy - LOC.from.y) * e;
+    if (t < 1) busy = true;
+  } else { LOC.x = me.x; LOC.y = me.y; }
+  // the arrow follows the compass quickly, without shaking
+  const target = LOC.compass && now - LOC.lastCompass < 3000 ? LOC.heading : LOC.gpsHeading;
+  if (target != null) {
+    if (LOC.shown == null) LOC.shown = target;
+    const d = angDiff(LOC.shown, target);
+    LOC.shown = (LOC.shown + d * 0.35 + 360) % 360;
+    if (Math.abs(d) > 0.3) busy = true;
+  }
+  me.heading = LOC.shown;
+  if (follow && !nav) {
+    const tx = LOC.x - view.cx, ty = LOC.y - view.cy;
+    if (Math.hypot(tx, ty) * view.k > 0.8) { view.cx += tx * 0.18; view.cy += ty * 0.18; draw(); busy = true; }
+  }
+  LOC.pulse = (now / 1800) % 1;
+  drawMe();
+  if (busy || watching !== null) meLoop();
+}
+function drawMe() {
+  mctx.setTransform(dpr, 0, 0, dpr, 0, 0); mctx.clearRect(0, 0, W, H);
+  if (!me || tab !== "map") return;
+  const X = sx(LOC.x ?? me.x), Y = sy(LOC.y ?? me.y);
+  if (X < -200 || Y < -200 || X > W + 200 || Y > H + 200) return;
+  const rgb = me.manual ? "124,58,237" : "37,99,235";
+  if (!me.manual) {
+    // how sure the GPS is
+    const acc = Math.max(16, (me.acc || 5) * 10 * view.k);
+    mctx.beginPath(); mctx.arc(X, Y, acc, 0, 7); mctx.fillStyle = `rgba(${rgb},.09)`; mctx.fill();
+    mctx.lineWidth = 1; mctx.strokeStyle = `rgba(${rgb},.30)`; mctx.stroke();
+    // the beam: where the phone points
+    if (LOC.shown != null) {
+      const a = (LOC.shown - 90) * Math.PI / 180, spread = 0.5, R = 70;
+      const g = mctx.createRadialGradient(X, Y, 6, X, Y, R);
+      g.addColorStop(0, `rgba(${rgb},.55)`); g.addColorStop(1, `rgba(${rgb},0)`);
+      mctx.beginPath(); mctx.moveTo(X, Y); mctx.arc(X, Y, R, a - spread, a + spread); mctx.closePath(); mctx.fillStyle = g; mctx.fill();
+    }
+    const p = LOC.pulse;
+    mctx.beginPath(); mctx.arc(X, Y, 12 + p * 18, 0, 7); mctx.fillStyle = `rgba(${rgb},${0.22 * (1 - p)})`; mctx.fill();
+  }
+  mctx.save(); mctx.shadowColor = "rgba(15,23,42,.35)"; mctx.shadowBlur = 8; mctx.shadowOffsetY = 2;
+  mctx.beginPath(); mctx.arc(X, Y, 12, 0, 7); mctx.fillStyle = "#fff"; mctx.fill(); mctx.restore();
+  mctx.beginPath(); mctx.arc(X, Y, 9, 0, 7); mctx.fillStyle = `rgb(${rgb})`; mctx.fill();
+  if (LOC.shown != null && !me.manual) {   // white arrow inside the dot
+    mctx.save(); mctx.translate(X, Y); mctx.rotate(LOC.shown * Math.PI / 180);
+    mctx.beginPath(); mctx.moveTo(0, -6); mctx.lineTo(4.5, 4); mctx.lineTo(0, 2); mctx.lineTo(-4.5, 4); mctx.closePath(); mctx.fillStyle = "#fff"; mctx.fill();
+    mctx.restore();
+  }
+}
+
+// compass: Android Chrome gives an absolute heading, iPhone a webkitCompassHeading
+function onOrient(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === "number") h = e.webkitCompassHeading;
+  else if (e.absolute && typeof e.alpha === "number") h = 360 - e.alpha;
+  if (h == null || !Number.isFinite(h)) return;
+  const so = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+  h = (h + so + 360) % 360;
+  LOC.heading = LOC.heading == null ? h : (LOC.heading + angDiff(LOC.heading, h) * 0.7 + 360) % 360;
+  LOC.compass = true; LOC.lastCompass = performance.now();
+  if (me) meLoop();
+}
+let compassOn = false;
+function startCompass() {
+  if (compassOn) return;
+  compassOn = true;
+  // listen first; the iPhone (and some Chrome builds) also want a yes from the user, asked on this tap
+  if ("ondeviceorientationabsolute" in window) addEventListener("deviceorientationabsolute", onOrient, true);
+  addEventListener("deviceorientation", onOrient, true);
+  try {
+    if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function")
+      DeviceOrientationEvent.requestPermission().catch(() => {});
+  } catch (e) {}
+}
+
+function setFollow(on) {
+  follow = on;
+  document.getElementById("gps").classList.toggle("follow", on);
+  if (on && me) meLoop();
+}
 document.getElementById("gps").onclick = () => {
-  if (me && !me.manual) { goTo(me, false); return; }
+  startCompass();
+  if (me && !me.manual && watching !== null) {
+    if (!follow) { setFollow(true); if (view.k < W / 1500) view.k = clampK(W / 600); toast("بتابعك ✓ — حرّك الخريطة عشان توقف المتابعة"); }
+    else { setFollow(false); toast("وقفت المتابعة"); }
+    return;
+  }
   startGps();
 };
 function startGps() {
   const btn = document.getElementById("gps");
+  startCompass();
   if (watching !== null) return;
   if (!("geolocation" in navigator)) { toast("الموبايل مش بيدعم الـ GPS"); return; }
   btn.classList.add("on"); toast("بدوّر على مكانك…");
   watching = navigator.geolocation.watchPosition((p) => {
     const [E, N] = latLonToUtm(p.coords.latitude, p.coords.longitude, D.zone);
-    me = { x: (E - D.origin[0]) * 10, y: (N - D.origin[1]) * 10, acc: p.coords.accuracy,
-      heading: Number.isFinite(p.coords.heading) && p.coords.speed > 0.5 ? p.coords.heading : (me && me.heading) ?? null };
+    const x = (E - D.origin[0]) * 10, y = (N - D.origin[1]) * 10;
+    if (Number.isFinite(p.coords.heading) && p.coords.speed > 1) LOC.gpsHeading = p.coords.heading;   // walking: the GPS course helps when there is no compass
+    me = { x, y, acc: p.coords.accuracy, heading: LOC.shown };
+    onFix(x, y);
     const off = Math.hypot(Math.max(-me.x, 0, me.x - D.size[0]), Math.max(-me.y, 0, me.y - D.size[1])) / 10;
     if (off > 1500) toast(`انت على بعد ${(off / 1000).toFixed(1)} كم من الرسمة`);
     else if (pickStart) { const d = pickStart; pickStart = null; startNav(d.item, d.label); return; }
-    else if (!centred && !nav) { centred = true; goTo(me); }
-    if (nav) navUpdate(); else draw();
+    else if (!centred && !nav) { centred = true; goTo(me); setFollow(true); }
+    if (nav) navUpdate(); else drawMe();
   }, (err) => {
     watching = null;
     btn.classList.remove("on");
     toast(err.code === 1 ? "اسمح للمتصفح يستخدم الـ Location. لو الملف مفتوح من الموبايل ومش راضي، افتحه من Chrome." : "مش لاقي إشارة GPS. اطلع مكان مفتوح.", 6000);
-  }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
+  }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
 }
+
+// ---------- sync with the website (the phone app: same address as the website) ----------
+// Uses the login of the website on this phone. What changed here goes up, what changed on the website
+// comes down; when both changed the same record, the later one wins. Works whenever there is internet.
+const SYNC = { state: "off", pending: 0, last: null, error: "", busy: false, timer: 0 };
+S.sy = S.sy || { b: {}, i: {}, p: {} };   // the website's time of each record we have
+S.pd = S.pd || {};                        // pretest readings changed here: { "X5#3": 1 }
+const syncCfg = () => {
+  let c = D.sync || null;
+  if (!c || !c.url) { try { c = { ...(JSON.parse(localStorage.getItem("ftth-sync-config")) || {}), ...(c || {}) }; } catch (e) {} }
+  return c && c.url && c.key ? c : null;
+};
+const sbKey = (cfg) => { try { return "sb-" + new URL(cfg.url).hostname.split(".")[0] + "-auth-token"; } catch (e) { return ""; } };
+function session(cfg) { try { const s = JSON.parse(localStorage.getItem(sbKey(cfg))); return s && s.access_token ? s : null; } catch (e) { return null; } }
+async function token(cfg) {
+  let s = session(cfg); if (!s) return null;
+  if (s.expires_at && s.expires_at * 1000 < Date.now() + 60000 && s.refresh_token) {
+    const r = await fetch(`${cfg.url}/auth/v1/token?grant_type=refresh_token`, { method: "POST", headers: { apikey: cfg.key, "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: s.refresh_token }) });
+    if (!r.ok) return null;
+    const n = await r.json(); s = { ...s, ...n, expires_at: n.expires_at || Math.floor(Date.now() / 1000) + (n.expires_in || 3600) };
+    try { localStorage.setItem(sbKey(cfg), JSON.stringify(s)); } catch (e) {}
+  }
+  return s.access_token;
+}
+async function api(cfg, tk, path, opt = {}) {
+  const r = await fetch(`${cfg.url}${path}`, { ...opt, headers: { apikey: cfg.key, Authorization: "Bearer " + tk, ...(opt.headers || {}) } });
+  if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 120)}`);
+  const t = await r.text(); return t ? JSON.parse(t) : null;
+}
+const dirtyParts = () => ({
+  b: Object.keys(S.b).filter((k) => S.b[k] && S.b[k].t && S.b[k].t !== S.sy.b[k]),
+  i: Object.keys(S.i).filter((k) => S.i[k] && S.i[k].t && S.i[k].t !== S.sy.i[k]),
+  p: Object.keys(S.pd),
+});
+function syncPending() { const d = dirtyParts(); return d.b.length + d.i.length + d.p.length + (PH.pending || 0); }
+async function drawingId(cfg, tk) {
+  if (D.drawing_id) return D.drawing_id;
+  if (S.drawingId) return S.drawingId;
+  const rows = await api(cfg, tk, `/rest/v1/drawings?select=id&name=eq.${encodeURIComponent(D.title)}`);
+  if (rows && rows.length === 1) { S.drawingId = rows[0].id; save(); return S.drawingId; }
+  return null;
+}
+async function syncNow(manual) {
+  if (SYNC.busy) return;
+  const cfg = syncCfg();
+  SYNC.pending = syncPending();
+  if (!cfg) { SYNC.state = "nocfg"; return syncUi(manual); }
+  if (!navigator.onLine) { SYNC.state = "offline"; return syncUi(manual); }
+  SYNC.busy = true; SYNC.state = "busy"; syncUi();
+  try {
+    const tk = await token(cfg);
+    if (!tk) { SYNC.state = "login"; return; }
+    const id = await drawingId(cfg, tk);
+    if (!id) { SYNC.state = "nodrawing"; return; }
+    const q = `drawing_id=eq.${id}`;
+    const [cores, inst, pre] = await Promise.all([
+      api(cfg, tk, `/rest/v1/core_entries?${q}&select=building_id,status,cores,actual_floors,note,issues,updated_at`),
+      api(cfg, tk, `/rest/v1/box_installs?${q}&select=box_key,status,cable_status,cable_actual,note,updated_at`),
+      api(cfg, tk, `/rest/v1/pretest_readings?${q}&select=xbox,fiber,power,updated_at`),
+    ]);
+    // down: the website's copy when it is newer, or when nothing changed here
+    const dirty = dirtyParts(), dB = new Set(dirty.b), dI = new Set(dirty.i);
+    let down = 0;
+    for (const r of cores || []) {
+      const mine = S.b[r.building_id];
+      if (S.sy.b[r.building_id] === r.updated_at && mine) continue;
+      if (dB.has(r.building_id) && mine.t > r.updated_at) continue;
+      S.b[r.building_id] = { s: r.status || "not_started", c: r.cores, f: r.actual_floors, n: r.note || "", is: r.issues || [], t: r.updated_at };
+      S.sy.b[r.building_id] = r.updated_at; dB.delete(r.building_id); down++;
+    }
+    for (const r of inst || []) {
+      const mine = S.i[r.box_key];
+      if (S.sy.i[r.box_key] === r.updated_at && mine) continue;
+      if (dI.has(r.box_key) && mine.t > r.updated_at) continue;
+      S.i[r.box_key] = { s: r.status, c: r.cable_status, a: r.cable_actual == null ? null : +r.cable_actual, n: r.note || "", t: r.updated_at };
+      S.sy.i[r.box_key] = r.updated_at; dI.delete(r.box_key); down++;
+    }
+    for (const r of pre || []) {
+      const k = `${r.xbox}#${r.fiber}`; if (S.pd[k]) continue;
+      S.p[r.xbox] = S.p[r.xbox] || {};
+      if (r.power == null) delete S.p[r.xbox][r.fiber]; else if (S.p[r.xbox][r.fiber] !== +r.power) { S.p[r.xbox][r.fiber] = +r.power; down++; }
+    }
+    // up: what changed here
+    let up = 0;
+    const post = (table, conflict, rows) => rows.length ? api(cfg, tk, `/rest/v1/${table}?on_conflict=${conflict}`, { method: "POST", headers: { "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=representation" }, body: JSON.stringify(rows) }) : Promise.resolve([]);
+    const cb = [...dB].filter((k) => S.b[k]).map((k) => { const e = S.b[k], s = e.s || "not_started";
+      return { drawing_id: id, building_id: k, opened: s === "done" || s === "duct", status: s, cores: s === "not_started" ? null : s === "no_cores" ? 0 : e.c ?? null, actual_floors: e.f ?? null, note: e.n || "", issues: s === "blocked" ? e.is || [] : [] }; });
+    for (const r of (await post("core_entries", "drawing_id,building_id", cb)) || []) { S.b[r.building_id].t = r.updated_at; S.sy.b[r.building_id] = r.updated_at; up++; }
+    const ib = [...dI].filter((k) => S.i[k]).map((k) => { const e = S.i[k]; return { drawing_id: id, box_key: k, status: e.s || null, cable_status: e.c || null, cable_actual: e.a ?? null, note: e.n || null }; });
+    for (const r of (await post("box_installs", "drawing_id,box_key", ib)) || []) { S.i[r.box_key].t = r.updated_at; S.sy.i[r.box_key] = r.updated_at; up++; }
+    const pb = Object.keys(S.pd).map((k) => { const [x, f] = k.split("#"); const v = (S.p[x] || {})[f]; return { drawing_id: id, xbox: x, fiber: +f, power: v == null ? null : v }; });
+    if (pb.length) { await post("pretest_readings", "drawing_id,xbox,fiber", pb); up += pb.length; S.pd = {}; }
+    save();
+    up += await uploadPhotos(cfg, tk, id);
+    SYNC.state = "ok"; SYNC.last = new Date(); SYNC.error = "";
+    if (down || up) { draw(); badges(); if (tab !== "map") renderPage(); }
+    if (manual || down) toast(down || up ? `اتزامن ✓ ${up ? "طلع " + up : ""}${up && down ? " · " : ""}${down ? "نزل " + down : ""}` : "متزامن ✓ مفيش جديد");
+  } catch (e) {
+    SYNC.state = "error"; SYNC.error = String(e.message || e);
+    if (manual) toast("مقدرتش أزامن: " + SYNC.error, 6000);
+  } finally {
+    SYNC.busy = false; SYNC.pending = syncPending(); syncUi(manual);
+  }
+}
+function syncSoon() { clearTimeout(SYNC.timer); SYNC.pending = syncPending(); syncUi(); SYNC.timer = setTimeout(() => syncNow(false), 2500); }
+function syncUi(manual) {
+  const el = document.getElementById("sync"); if (!el) return;
+  const n = SYNC.pending, st = SYNC.state;
+  const [cls, tip] = st === "ok" && !n ? ["ok", "متزامن مع الموقع"] : st === "busy" ? ["busy", "بيزامن…"] : st === "login" ? ["warn", "سجّل دخول على الموقع من الموبايل ده"]
+    : st === "nocfg" ? ["off", "افتح الموقع مرة على الموبايل ده عشان التزامن"] : st === "error" ? ["bad", "مشكلة في التزامن"] : st === "nodrawing" ? ["warn", "الرسمة دي مش متسجلة على الموقع"] : ["wait", n ? `${n} مستني نت` : "مستني نت"];
+  el.className = "fab sync " + cls; el.title = tip;
+  el.querySelector("b").textContent = n ? (n > 99 ? "99+" : n) : "";
+  el.querySelector("b").style.display = n ? "" : "none";
+  if (manual && (st === "login" || st === "nocfg" || st === "nodrawing")) toast(tip + (st === "login" || st === "nocfg" ? " — هفتحه دلوقتي" : ""), 5000);
+  if (manual && (st === "login" || st === "nocfg") && window.FTTH_APP) setTimeout(() => { location.href = "/"; }, 1500);
+}
+function syncCard() {
+  if (!window.FTTH_APP && location.protocol !== "https:") return `<div class="card rv" style="padding:12px 14px;direction:rtl;font-size:13px;color:var(--muted)">التزامن التلقائي مع الموقع شغال في تطبيق FTTH Field بس. هنا انقل بالـ Excel.</div>`;
+  const n = syncPending(), st = SYNC.state;
+  const text = st === "ok" && !n ? `✓ متزامن${SYNC.last ? " · " + SYNC.last.toLocaleTimeString("ar-EG", { hour: "numeric", minute: "2-digit" }) : ""}` : st === "login" ? "لازم تسجّل دخول على الموقع من الموبايل ده مرة واحدة"
+    : st === "nocfg" ? "افتح الموقع مرة واحدة من الموبايل ده" : st === "nodrawing" ? "الرسمة دي مش لاقيها على الموقع" : st === "error" ? "مشكلة: " + esc(SYNC.error) : `${n} تسجيل مستني نت`;
+  return `<div class="card rc"><div class="rc-h"><b>☁️ التزامن مع الموقع</b><span style="font-size:13px;color:var(--muted)">${text}</span></div>
+    <div style="padding:0 12px 12px"><button class="btn blue" id="sync-now">زامن دلوقتي</button></div></div>`;
+}
+addEventListener("online", () => syncNow(false));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) syncNow(false); });
+setInterval(() => { if (navigator.onLine && syncPending()) syncNow(false); }, 60000);
+
+// ---------- photos: taken here, kept on the phone, sent to the website with the sync ----------
+const PH = { db: null, pending: 0, urls: new Map() };
+function phDb() {
+  return PH.db || (PH.db = new Promise((ok, bad) => { const r = indexedDB.open("ftth-photos", 1);
+    r.onupgradeneeded = () => { const st = r.result.createObjectStore("photos", { keyPath: "id" }); st.createIndex("item", ["dk", "item"]); };
+    r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); }));
+}
+async function phTx(mode, fn) { const db = await phDb(); return new Promise((ok, bad) => { const t = db.transaction("photos", mode), r = fn(t.objectStore("photos")); t.oncomplete = () => ok(r && r.result); t.onerror = () => bad(t.error); }); }
+const photosOf = (item) => phTx("readonly", (s) => s.index("item").getAll([D.key, item]));
+async function phCount() { try { const all = await phTx("readonly", (s) => s.getAll()); PH.pending = all.filter((p) => p.dk === D.key && !p.up).length; } catch (e) { PH.pending = 0; } }
+async function shrinkPhoto(file) {
+  const bmp = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.78));
+}
+async function addPhoto(item, file) {
+  const blob = await shrinkPhoto(file);
+  const at = me && !me.manual ? (() => { const g = utmToLatLon(LOC.x ?? me.x, LOC.y ?? me.y); return g; })() : null;
+  await phTx("readwrite", (s) => s.put({ id: (crypto.randomUUID && crypto.randomUUID()) || String(Date.now()) + Math.random(), dk: D.key, item, blob, taken: new Date().toISOString(), lat: at ? at[0] : null, lon: at ? at[1] : null, up: false }));
+  await phCount(); syncSoon();
+}
+async function uploadPhotos(cfg, tk, id) {
+  let n = 0; const all = (await phTx("readonly", (s) => s.getAll())).filter((p) => p.dk === D.key && !p.up);
+  for (const p of all) {
+    const path = `${id}/${p.item.replace(/[^\w.-]/g, "_")}/${p.id}.jpg`;
+    const r = await fetch(`${cfg.url}/storage/v1/object/photos/${path}`, { method: "POST", headers: { apikey: cfg.key, Authorization: "Bearer " + tk, "Content-Type": "image/jpeg", "x-upsert": "true" }, body: p.blob });
+    if (!r.ok) throw new Error("photo " + r.status);
+    await api(cfg, tk, "/rest/v1/building_photos?on_conflict=client_id", { method: "POST", headers: { "Content-Type": "application/json", Prefer: "resolution=ignore-duplicates" },
+      body: JSON.stringify([{ drawing_id: id, building_id: p.item, path, taken_at: p.taken, lat: p.lat, lon: p.lon, client_id: p.id }]) });
+    p.up = true; await phTx("readwrite", (s) => s.put(p)); n++;
+  }
+  await phCount(); return n;
+}
+async function photoBlock(el, item) {
+  // thumbnails + a button that opens the camera
+  const list = await photosOf(item).catch(() => []);
+  for (const u of PH.urls.values()) URL.revokeObjectURL(u); PH.urls.clear();
+  el.innerHTML = `<div class="sec"><span>📷 الصور (${list.length})</span><span>${list.filter((p) => !p.up).length ? "مستنية تترفع" : list.length ? "على الموقع ✓" : ""}</span></div>
+    <div class="phs">${list.map((p) => { const u = URL.createObjectURL(p.blob); PH.urls.set(p.id, u); return `<button class="ph-t" data-ph="${p.id}" style="background-image:url(${u})">${p.up ? "" : "<i>⏳</i>"}</button>`; }).join("")}
+    <label class="ph-add">＋<input type="file" accept="image/*" capture="environment" hidden></label></div>`;
+  el.querySelector("input").onchange = async (ev) => { const f = ev.target.files[0]; if (!f) return; toast("بحفظ الصورة…"); try { await addPhoto(item, f); toast("اتحفظت الصورة ✓"); } catch (e) { toast("مقدرتش أحفظ الصورة"); } photoBlock(el, item); };
+  el.querySelectorAll("[data-ph]").forEach((b) => b.onclick = () => {
+    const p = list.find((q) => q.id === b.dataset.ph), v = document.createElement("div"); v.className = "ph-view";
+    v.innerHTML = `<img src="${PH.urls.get(p.id)}"><div class="ph-cap">${new Date(p.taken).toLocaleString("ar-EG")}${p.up ? " · على الموقع ✓" : " · مستنية تترفع"}</div><button class="ph-del">🗑 مسح</button>`;
+    v.onclick = (ev) => { if (ev.target.classList.contains("ph-del")) { if (!confirm("أمسح الصورة؟" + (p.up ? " (هتفضل على الموقع)" : ""))) return; phTx("readwrite", (s) => s.delete(p.id)).then(() => { phCount(); photoBlock(el, item); }); } v.remove(); };
+    document.body.appendChild(v);
+  });
+}
+// map units (0.1 m from the drawing origin) -> latitude / longitude, for the photo's place
+function utmToLatLon(mx, my) {
+  const E = mx / 10 + D.origin[0], N = my / 10 + D.origin[1] - (D.north === false ? 10000000 : 0);
+  const a = 6378137, f = 1 / 298.257223563, k0 = 0.9996, e2 = f * (2 - f), ep2 = e2 / (1 - e2), lon0 = ((D.zone - 1) * 6 - 180 + 3) * Math.PI / 180;
+  const M = N / k0, mu = M / (a * (1 - e2 / 4 - 3 * e2 * e2 / 64)), e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
+  const p1 = mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * Math.sin(2 * mu) + (21 * e1 * e1 / 16) * Math.sin(4 * mu) + (151 * e1 ** 3 / 96) * Math.sin(6 * mu);
+  const C1 = ep2 * Math.cos(p1) ** 2, T1 = Math.tan(p1) ** 2, N1 = a / Math.sqrt(1 - e2 * Math.sin(p1) ** 2), R1 = a * (1 - e2) / (1 - e2 * Math.sin(p1) ** 2) ** 1.5, Dd = (E - 500000) / (N1 * k0);
+  const lat = p1 - (N1 * Math.tan(p1) / R1) * (Dd * Dd / 2 - (5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * ep2) * Dd ** 4 / 24);
+  const lon = lon0 + (Dd - (1 + 2 * T1 + C1) * Dd ** 3 / 6) / Math.cos(p1);
+  return [+(lat * 180 / Math.PI).toFixed(7), +(lon * 180 / Math.PI).toFixed(7)];
+}
+
+// ---------- receipt walk: the review list, nearest first, one by one ----------
+S.ok = S.ok || {};   // checked by you: { "<kind>:<key>:<text>": time of the record when you checked it }
+const rvKey = (it) => `${it.kind}:${it.kind === "box" ? it.item.key : it.item.id}:${it.text}`;
+const recT = (it) => (it.kind === "box" ? (S.i[it.item.key] || {}).t : (S.b[it.item.id] || {}).t) || "";
+let walk = null;
+function startWalk() {
+  let list = reviewList().filter((it) => S.ok[rvKey(it)] !== recT(it));
+  if (!list.length) { toast("مفيش حاجة محتاجة مراجعة ✓"); return; }
+  // nearest next, starting from where you stand (or the first problem)
+  const order = []; let cur = me ? { x: LOC.x ?? me.x, y: LOC.y ?? me.y } : list[0].item;
+  while (list.length) { let k = 0, best = Infinity; list.forEach((it, i) => { const d = Math.hypot(it.item.x - cur.x, it.item.y - cur.y); if (d < best) { best = d; k = i; } }); const [it] = list.splice(k, 1); order.push(it); cur = it.item; }
+  walk = { list: order, i: 0 }; setTab("map"); walkShow();
+}
+function walkShow() {
+  const bar = document.getElementById("walk");
+  if (!walk || walk.i >= walk.list.length) { bar.classList.remove("show"); if (walk) toast("خلصت الجولة ✓"); walk = null; return; }
+  const it = walk.list[walk.i], d = me ? Math.round(Math.hypot(it.item.x - (LOC.x ?? me.x), it.item.y - (LOC.y ?? me.y)) / 10) : null;
+  bar.innerHTML = `<div class="w-top"><b>🚶 جولة الاستلام ${walk.i + 1} / ${walk.list.length}</b>${d != null ? `<span>${d} م</span>` : ""}<button class="w-x">✕</button></div>
+    <div class="w-it"><i class="${it.sev ? "a" : "r"}"></i><span><b>${esc(it.what)}</b> <small>${esc(it.x)}</small><br>${esc(it.text)}</span></div>
+    <div class="w-acts"><button class="w-open">افتح</button><button class="w-go">🧭 ودّيني</button><button class="w-ok">تمام ✓</button><button class="w-skip">التالي ›</button></div>`;
+  bar.classList.add("show");
+  goTo(it.item);
+  selected = it.item; draw();
+  bar.querySelector(".w-x").onclick = () => { walk = null; bar.classList.remove("show"); };
+  bar.querySelector(".w-open").onclick = () => open({ kind: it.kind, item: it.item });
+  bar.querySelector(".w-go").onclick = () => startNav(it.item, it.what);
+  bar.querySelector(".w-ok").onclick = () => { S.ok[rvKey(it)] = recT(it); save(); walk.i++; walkShow(); };
+  bar.querySelector(".w-skip").onclick = () => { walk.i++; walkShow(); };
+}
+
+window.__syncReady = true;
+document.getElementById("sync").onclick = () => syncNow(true);
 
 addEventListener("resize", resize);
 setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
 if (window.FTTH_APP) { const h = document.getElementById("apphome"); h.hidden = false; h.onclick = () => window.FTTH_APP.home(); }
 resize(); fit(); badges();
+phCount().then(() => { SYNC.pending = syncPending(); syncUi(); syncNow(false); });
 </script>
 </body>
 </html>

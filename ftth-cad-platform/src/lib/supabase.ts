@@ -6,6 +6,16 @@ const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 /** True when the two NEXT_PUBLIC_SUPABASE_* values are in .env.local. */
 export const supabaseConfigured = Boolean(url && key);
 
+// The phone app (/field, same address) syncs with the same project: it reads the URL and the
+// publishable key from here, and the login the website keeps in this browser.
+if (typeof window !== "undefined" && url && key) {
+  try {
+    window.localStorage.setItem("ftth-sync-config", JSON.stringify({ url, key }));
+  } catch {
+    /* private mode: the offline copy carries the same values */
+  }
+}
+
 let client: SupabaseClient | null = null;
 
 /** One shared client for the whole site (created on first use, in the browser). */

@@ -65,7 +65,7 @@ def offline_data(drawing, title: str) -> dict:
 
 
 def build_offline_html(path: str, title: str = "", cores: dict | None = None, pretest: dict | None = None,
-                       installs: dict | None = None, app_url: str = "") -> str:
+                       installs: dict | None = None, app_url: str = "", sync: dict | None = None) -> str:
     drawing = load_fixed(path)
     title = title or Path(path).name
     data = offline_data(drawing, title)
@@ -77,6 +77,14 @@ def build_offline_html(path: str, title: str = "", cores: dict | None = None, pr
     data["install_seed"] = {k: v for k, v in (installs or {}).items() if isinstance(v, dict)}  # boxes & cables
     if app_url.startswith("https://"):
         data["app_url"] = app_url  # the installable phone app on the website
+    # the phone app syncs with the website: its Supabase project (public URL + publishable key only)
+    # and the id of this drawing there. Never a secret key.
+    if sync and str(sync.get("url", "")).startswith("https://") and sync.get("key"):
+        key = str(sync["key"])
+        if "service_role" not in key and not key.startswith("sb_secret"):
+            data["sync"] = {"url": str(sync["url"])[:200], "key": key[:400]}
+    if sync and re.fullmatch(r"[0-9a-f-]{36}", str(sync.get("drawing_id", ""))):
+        data["drawing_id"] = sync["drawing_id"]
     payload = json.dumps(data, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     template = (Path(__file__).parent / "offline_template.html").read_text(encoding="utf-8")
     return template.replace("__TITLE__", title.replace("<", "")).replace("__DATA__", payload)

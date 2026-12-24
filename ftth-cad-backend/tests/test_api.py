@@ -60,5 +60,8 @@ def test_offline_html_is_one_self_contained_file(generic_dxf):
     # works with no internet: nothing is loaded from the web (the xlsx namespaces and the
     # WhatsApp share link are plain text, not downloads)
     import re
-    assert not re.search(r'(src|href)="https?://', html) and "fetch(" not in html and "@import" not in html
+    assert not re.search(r'(src|href)="https?://', html) and "@import" not in html
+    # the only network calls are the optional auto-sync to the user's own Supabase (cfg.url)
+    calls = re.findall(r"fetch\(([^,)]*)", html)
+    assert calls and all("cfg.url" in c or c.strip() in ("url", "u") for c in calls), calls
     assert '"A-H_B0001"' in html and '"seed":{"A-H_B0001"' in html
