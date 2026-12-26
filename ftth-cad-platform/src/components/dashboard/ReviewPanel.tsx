@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronDown } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Copy, MessageCircle } from "lucide-react";
+import type { Fault } from "@/lib/faults";
 import type { Report } from "@/lib/api";
 import { type CoreEntry, needsCheck } from "@/lib/cores";
 import { designLength, type Install, installKey, isInstallable } from "@/lib/installs";
@@ -54,14 +55,128 @@ export function reviewItems(report: Report, cores: Record<string, CoreEntry>, in
   return out.sort((a, b) => a.severity - b.severity || xn(a.x) - xn(b.x));
 }
 
+// ------------------------------------------------------------------ WhatsApp: open problems of one X
+export interface Problem {
+  what: string;
+  where: string;
+  text: string;
+}
+const natural = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
+
+export function problemsOf(report: Report, x: string, cores: Record<string, CoreEntry>, installs: Record<string, Install>, faults: Fault[]) {
+  const boxesOn = new Map<string, string[]>();
+  for (const d of report.map.devices) {
+    if (d.block !== "FAT_8P" || !d.building) continue;
+    boxesOn.set(d.building, [...(boxesOn.get(d.building) ?? []), d.name]);
+  }
+  const rms = new Map(report.map.buildings.map((b) => [b.handle, b.rmsid]));
+  const coresList: Problem[] = [];
+  for (const b of report.map.buildings) {
+    const e = cores[b.rmsid];
+    if (b.xbox !== x || e?.status !== "blocked") continue;
+    coresList.push({
+      what: shortId(b.rmsid),
+      where: (boxesOn.get(b.handle) ?? []).sort(natural).join(", "),
+      text: [e.issues.join("، "), e.note].filter(Boolean).join(" · ") || "مشكلة في العمارة",
+    });
+  }
+  const open = new Map<string, Fault[]>();
+  for (const f of faults) if (!f.fixedAt) open.set(f.boxKey, [...(open.get(f.boxKey) ?? []), f]);
+  const installList: Problem[] = [];
+  for (const d of report.map.devices.filter((d) => d.xbox === x && isInstallable(d)).sort((a, b) => natural(a.name, b.name))) {
+    const i = installs[installKey(d)];
+    const parts = [i?.status === "problem" ? "البوكس" : "", i?.cableStatus === "problem" ? "الكابل" : ""].filter(Boolean);
+    const fs = open.get(installKey(d)) ?? [];
+    if (!parts.length && !fs.length) continue;
+    const bid = d.building ? rms.get(d.building) : undefined;
+    installList.push({
+      what: d.name,
+      where: [bid ? shortId(bid) : "", d.floor ?? ""].filter(Boolean).join(" · "),
+      text: [
+        parts.length ? parts.join(" + ") + (i?.note ? ": " + i.note : " فيه مشكلة") : "",
+        ...fs.map((f) => "عطل: " + [f.kind, f.description].filter(Boolean).join(" - ")),
+      ].filter(Boolean).join(" · "),
+    });
+  }
+  return { cores: coresList, installs: installList };
+}
+
+const arCount = (n: number) => (n === 1 ? "مشكلة واحدة" : n === 2 ? "مشكلتين" : n <= 10 ? `${n} مشاكل` : `${n} مشكلة`);
+
+export function problemsText(site: string, x: string, kind: "cores" | "installs", list: Problem[]) {
+  const d = new Date();
+  const lines = [`⚠️ *مشاكل ${kind === "cores" ? "الكور" : "التركيبات"} — ${x}*`, `${site} · ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`, ""];
+  list.forEach((p, k) => lines.push(`${k + 1}. *${p.what}*${p.where ? `  (${p.where})` : ""}`, `   ${p.text}`));
+  lines.push("", `الإجمالي: ${arCount(list.length)}`);
+  return lines.join("\n");
+}
+
+function ProblemsBar({ report, cores, installs, faults }: { report: Report; cores: Record<string, CoreEntry>; installs: Record<string, Install>; faults: Fault[] }) {
+  const xs = useMemo(
+    () => [...new Set(report.map.devices.map((d) => d.xbox))].filter((v) => /^X\d+$/.test(v)).sort(natural),
+    [report],
+  );
+  const all = useMemo(() => new Map(xs.map((v) => [v, problemsOf(report, v, cores, installs, faults)])), [xs, report, cores, installs, faults]);
+  const firstWith = xs.find((v) => (all.get(v)?.cores.length ?? 0) + (all.get(v)?.installs.length ?? 0) > 0) ?? xs[0];
+  const [picked, setPicked] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  const x = picked && xs.includes(picked) ? picked : firstWith;
+  if (!x) return null;
+  const p = all.get(x)!;
+  const site = report.source.replace(/\.dxf$/i, "").replace(/_LLD.*$/i, "");
+  const send = (kind: "cores" | "installs") => window.open(`https://wa.me/?text=${encodeURIComponent(problemsText(site, x, kind, p[kind]))}`, "_blank");
+  const copy = async (kind: "cores" | "installs") => {
+    await navigator.clipboard.writeText(problemsText(site, x, kind, p[kind]));
+    setCopied(kind);
+    setTimeout(() => setCopied(null), 1800);
+  };
+  const Btn = ({ kind, label }: { kind: "cores" | "installs"; label: string }) => {
+    const n = p[kind].length;
+    return (
+      <div className="flex overflow-hidden rounded-xl border border-slate-200">
+        <button
+          type="button"
+          disabled={!n}
+          onClick={() => send(kind)}
+          className="flex items-center gap-2 bg-emerald-600 px-3.5 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:bg-slate-100 disabled:text-slate-400"
+        >
+          <MessageCircle className="h-4 w-4" /> {label} · {n}
+        </button>
+        <button type="button" disabled={!n} onClick={() => void copy(kind)} title="انسخ الرسالة" className="px-2.5 text-slate-500 hover:bg-slate-50 disabled:opacity-40">
+          {copied === kind ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+        </button>
+      </div>
+    );
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2.5 border-b border-slate-100 bg-slate-50/60 px-5 py-3">
+      <span className="text-sm font-bold text-slate-700">💬 رسالة المشاكل للمقاول</span>
+      <select value={x} onChange={(e) => setPicked(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-700">
+        {xs.map((v) => {
+          const n = (all.get(v)?.cores.length ?? 0) + (all.get(v)?.installs.length ?? 0);
+          return (
+            <option key={v} value={v}>
+              {v}
+              {n ? ` (${n})` : ""}
+            </option>
+          );
+        })}
+      </select>
+      <Btn kind="cores" label="مشاكل الكور" />
+      <Btn kind="installs" label="مشاكل التركيبات" />
+    </div>
+  );
+}
+
 interface ReviewPanelProps {
   report: Report;
   cores: Record<string, CoreEntry>;
   installs: Record<string, Install>;
+  faults?: Fault[];
   onOpen: (x: string, handle: string) => void;
 }
 
-export default function ReviewPanel({ report, cores, installs, onOpen }: ReviewPanelProps) {
+export default function ReviewPanel({ report, cores, installs, faults = [], onOpen }: ReviewPanelProps) {
   const items = useMemo(() => reviewItems(report, cores, installs), [report, cores, installs]);
   const [all, setAll] = useState(false);
   const [x, setX] = useState("all");
@@ -104,6 +219,7 @@ export default function ReviewPanel({ report, cores, installs, onOpen }: ReviewP
           ))}
         </select>
       </div>
+      <ProblemsBar report={report} cores={cores} installs={installs} faults={faults} />
       <ul className="divide-y divide-slate-100">
         {list.map((it, k) => (
           <li key={`${it.handle}-${k}`}>

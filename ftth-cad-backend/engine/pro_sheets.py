@@ -29,7 +29,7 @@ from openpyxl.utils import get_column_letter
 from .contractor_workbook import DONE, Contractor
 from .materials_workbook import _word, _x_order, collect
 from .pretest import FIBERS, PASS_MIN, fiber_plan
-from .te_sheet import CORE_FILL, CORE_TEXT, plain_sheet, te_type, write_x
+from .te_sheet import CORE_FILL, CORE_TEXT, plain_sheet, te_type, write_cores, write_x
 
 FONT = "Calibri"
 INK, INK2, MUTED, FAINT = "0F172A", "334155", "64748B", "94A3B8"
@@ -655,15 +655,7 @@ def _box_notes(b):
 
 
 def simple_cores(ws, s: Site, x):
-    rows = []
-    for k, b in enumerate(s.p.buildings.get(x, [])):
-        notes = " · ".join(filter(None, [", ".join(s.c.issues(b["rmsid"])), b["note"]]))
-        rows.append({"v": [b["rmsid"], b["name"] or None, b["floors"] or None, CORE_TEXT.get(b["status"], b["status"]),
-                           b["cores"] if b["status"] in DONE else None, len(b["own"]) or None, notes or None],
-                     "fill": {4: CORE_FILL.get(b["status"])} if CORE_FILL.get(b["status"]) else {}, "left": {7}, "bold": {1}})
-    st = _stats(s, x)
-    plain_sheet(ws, f"البيانات الخاصه ب {x}", ["building id", "Name", "no. of floors", "Status", "Cores", "Boxes", "Notes"],
-                [15, 18, 12, 15, 10, 9, 36], rows, {3: "Total", 4: f"{st['cores_done']} / {st['need_cores']} done", 5: st["cores"]})
+    write_cores(ws, s.p, x, s.entry)
 
 
 def simple_combined(ws, s: Site, x, ports):

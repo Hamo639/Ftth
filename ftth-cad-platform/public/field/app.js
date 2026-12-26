@@ -903,42 +903,55 @@ function overviewSheet(kind, xs) {
 // ---------- simple sheets: the plain look of the team's X17_TE sheet ----------
 const SOFT = { green: "E2F5E9", amber: "FFF2CC", red: "FCE4E4", blue: "DDEBF7", violet: "EDE7F6" };
 const CORE_FILL = { done: "green", duct: "blue", in_progress: "amber", blocked: "red", no_cores: "violet" };
+// The simple sheets in the team's look (X17_TE / X6): orange header with a filter, plain centred rows, totals.
+// band = an optional title row on top (only the receipt uses one).
 function plainSheet(name, band, headers, widths, rows, total) {
-  const n = headers.length, edge = "thin:9DB3D3";
-  const out = [headers.map((h) => [h, { f: { b: 1 }, bg: "BDD6EE", bd: { l: edge, r: edge, t: edge, b: edge }, h: "center", wrap: 1 }]),
-    headers.map((_, i) => [i ? "" : band, { f: { b: 1 }, bg: "BDD6EE", h: "center" }])];
-  const heights = { 1: 26, 2: 26 };
+  const n = headers.length, edge = "thin:000000", HEAD = "ED7D31";
+  const head = headers.map((h) => [h, { f: { b: 1 }, bg: HEAD, bd: { l: edge, r: edge, t: edge, b: edge }, h: "center", wrap: 1 }]);
+  const out = band ? [[[band, { f: { b: 1, sz: 13 }, h: "left" }]], head] : [head];
+  const top = out.length, heights = { [top]: 24 };
+  if (band) heights[1] = 28;
+  const notes = headers.findIndex((h) => /^(Notes|ملاحظات)/.test(h)) + 1;
   for (const row of rows) {
-    out.push(row.v.map((v, i) => { const c = i + 1, tone = (row.fill || {})[c], left = (row.left || []).includes(c);
-      return [v ?? "", { f: { b: (row.bold || []).includes(c) ? 1 : 0 }, bg: tone ? SOFT[tone] : row.shade ? "F3F7FC" : undefined, bd: { b: "thin:E5E7EB" },
-        h: left ? "left" : "center", ind: left ? 1 : 0, wrap: left ? 1 : 0 }]; }));
+    out.push(row.v.map((v, i) => { const c = i + 1, tone = (row.fill || {})[c], isNote = c === notes;
+      return [v ?? "", { f: { b: (row.bold || []).includes(c) ? 1 : 0, c: isNote && (row.red || tone === "red") ? "C00000" : undefined }, bg: tone && !isNote ? SOFT[tone] : undefined, bd: { b: "thin:E5E7EB" },
+        h: isNote ? "right" : (row.left || []).includes(c) ? "left" : "center", ind: !isNote && (row.left || []).includes(c) ? 1 : 0, wrap: isNote ? 1 : 0 }]; }));
     heights[out.length] = 22;
   }
-  if (total) { const r = headers.map((_, i) => (total[i + 1] != null ? [total[i + 1], { f: { b: 1 }, bg: "BDD6EE", bd: { t: edge, b: edge }, h: "center" }] : null)); out.push(r); heights[out.length] = 24; }
-  return { name, rows: out, widths, freeze: 2, filter: false, merges: [`A2:${colL(n - 1)}2`], heights, grid: false };
+  if (total) { const r = headers.map((_, i) => (total[i + 1] != null ? [total[i + 1], { f: { b: 1 }, bg: HEAD, bd: { l: edge, r: edge, t: edge, b: edge }, h: "center" }] : null)); out.push(r); heights[out.length] = 24; }
+  return { name, rows: out, widths, freeze: top, filter: `A${top}:${colL(n - 1)}${top}`, merges: band ? [`A1:${colL(n - 1)}1`] : [], heights, grid: true };
 }
 const arNotes = (i) => [i.s === "problem" ? "البوكس فيه مشكلة" : "", i.c === "problem" ? "الكابل فيه مشكلة" : "", i.n || ""].filter(Boolean).join(" · ");
 function hubRows(x) {
   let hub = null, k = -1;
   return DV.filter((d) => installable(d) && d.xb === x).sort(byNet).map((d) => { const h = (/^H\d+/i.exec(d.n) || [d.n])[0]; if (h !== hub) { hub = h; k++; } return [h, d, k % 2 === 1]; });
 }
-function plainCables(x) {
-  const rows = hubRows(x).map(([h, d, shade]) => {
-    const i = S.i[d.key] || {}, dl = design(d), act = actualOf(d), fill = {};
-    if (act != null && dl != null && act !== dl) fill[7] = "amber";
-    if (i.s === "problem" || i.c === "problem") fill[8] = "red";
-    return { v: [h, d.n, (byH.get(d.bl) || {}).id || "", d.fl || "", teType(d.kind || ROLE[d.k], d.ports), dl ?? "", act ?? "", arNotes(i)], shade, fill, left: [8], bold: d.n === h ? [2] : [] };
+function plainCables(x) {   // installs, in the X17_TE layout (column F stays empty like the team's file)
+  let dSum = 0, aSum = 0;
+  const rows = hubRows(x).map(([h, d]) => {
+    const i = S.i[d.key] || {}, dl = design(d), act = actualOf(d);
+    dSum += dl || 0; aSum += act || 0;
+    return { v: [h, d.n, (byH.get(d.bl) || {}).id || "", d.fl || "", teType(d.kind || ROLE[d.k], d.ports), "", dl ?? "", act ?? "", arNotes(i)],
+      red: i.s === "problem" || i.c === "problem", left: [9], bold: d.n === h ? [2] : [] };
   });
-  const t = xData(x);
-  return plainSheet(x, `البيانات الخاصه ب ${x}`, ["HUB", "FAT Name", "building id", "Design no. of floors", "FAT Type AS dis", "design cables", "actual cables", "Notes"],
-    [7, 12, 15, 12, 36, 12, 12, 40], rows, { 5: "Total", 6: Math.round(t.designM), 7: Math.round(hubRows(x).reduce((n, [, d]) => n + (actualOf(d) || 0), 0)) });
+  return plainSheet(x, null, ["HUB", "FAT Name", "building id", "Desgin no. of floors", "FAT Type AS dis", "", "desgin cables", "actual cables", "Notes"],
+    [11.3, 12.2, 14.8, 23.2, 40.3, 8.8, 18.8, 14.6, 36], rows, { 5: "Total", 7: Math.round(dSum), 8: Math.round(aSum) });
 }
-function plainCores(x) {
-  const t = xData(x);
-  const rows = t.bl.map((b) => { const e = S.b[b.id] || {}, s = statusOf(b.id);
-    return { v: [b.id, b.name || "", b.fl || "", (CORE_EN[s] || [s])[0], ["done", "duct"].includes(s) ? e.c ?? "" : "", ownBoxes(b).length || "", e.n || ""], fill: CORE_FILL[s] ? { 4: CORE_FILL[s] } : {}, left: [7], bold: [1] }; });
-  return plainSheet(x, `البيانات الخاصه ب ${x}`, ["building id", "Name", "no. of floors", "Status", "Cores", "Boxes", "Notes"], [15, 18, 12, 15, 10, 9, 36], rows,
-    { 3: "Total", 4: `${t.coresDone} / ${t.needCores} done`, 5: t.cores });
+const CORE_NOTE = { blocked: "مشكلة", duct: "مواسير", no_cores: "مفيش كور" };
+function plainCores(x) {    // cores, in the X6 layout: a row per building with the boxes on it
+  const first = (b) => ownBoxes(b)[0];
+  const bl = B.filter((b) => b.xb === x).sort((a, b) => { const p = first(a), q = first(b); return p && q ? byNet(p, q) : p ? -1 : q ? 1 : a.id.localeCompare(b.id); });
+  let sum = 0;
+  const rows = bl.map((b) => {
+    const e = S.b[b.id] || {}, s = statusOf(b.id), own = ownBoxes(b);
+    const opened = s === "no_cores" ? 0 : ["done", "duct"].includes(s) ? e.c ?? "" : "";
+    sum += +opened || 0;
+    const hubs = [...new Set(own.map((d) => (/^H\d+/i.exec(d.n) || [d.n])[0]))];
+    const notes = [CORE_NOTE[s] || "", s === "blocked" ? (e.is || []).join("، ") : "", e.n || ""].filter(Boolean).join(" · ");
+    return { v: [x, hubs.join(", "), own.map((d) => d.n).join(", "), b.id, asNum(b.fl), asNum(e.f), asNum(opened), notes], red: s === "blocked", left: [8] };
+  });
+  return plainSheet(x, null, ["X-Box", "HUB", "Boxes", "building id", "Floors from desgin", "actual no. of floors", "Cores opened", "Notes"],
+    [7.5, 8, 40, 14, 17, 18, 13, 36], rows, { 6: "Total", 7: sum });
 }
 function plainCombined(x) {
   const owner = new Map(); B.filter((b) => b.xb === x).forEach((b) => ownBoxes(b).forEach((d) => owner.set(d.key, b)));
@@ -951,7 +964,7 @@ function plainCombined(x) {
       b && ["done", "duct"].includes(s) ? (S.b[b.id] || {}).c ?? "" : "", arNotes(i)], shade, fill, left: [10], bold: d.n === h ? [2] : [] };
   });
   const t = xData(x);
-  return plainSheet(x, `البيانات الخاصه ب ${x}`, ["HUB", "FAT Name", "building id", "Design no. of floors", "FAT Type AS dis", "design cables", "actual cables", "building cores", "cores", "Notes"],
+  return plainSheet(x, null, ["HUB", "FAT Name", "building id", "Design no. of floors", "FAT Type AS dis", "design cables", "actual cables", "building cores", "cores", "Notes"],
     [7, 12, 15, 12, 36, 12, 12, 14, 8, 34], rows, { 5: "Total", 6: Math.round(t.designM), 7: Math.round(hubRows(x).reduce((n, [, d]) => n + (actualOf(d) || 0), 0)) });
 }
 function matLines(x) {
@@ -971,24 +984,24 @@ function plainMaterials(x) {
     const pl = left > 1 ? w + (w === "box" ? "es" : "s") : w, st = !left ? ["Complete", "green"] : m.done ? [`${left} ${pl} missing`, "amber"] : ["Not started", null];
     return { v: [k, m.need, m.done, left || "", st[0]], fill: st[1] ? { 5: st[1] } : {}, left: [1] }; });
   const need = lines.reduce((n, [, m]) => n + m.need, 0), done = lines.reduce((n, [, m]) => n + m.done, 0);
-  return plainSheet(x, `البيانات الخاصه ب ${x}`, ["Item", "Required", "Installed", "Missing", "Status"], [44, 12, 12, 12, 22], rows, { 1: "Total", 2: need, 3: done, 4: need - done });
+  return plainSheet(x, null, ["Item", "Required", "Installed", "Missing", "Status"], [44, 12, 12, 12, 22], rows, { 1: "Total", 2: need, 3: done, 4: need - done });
 }
 function plainSummary(kind, xs) {
   const all = xs.map((x) => [x, xData(x)]), S2 = (k) => all.reduce((n, [, t]) => n + t[k], 0), red = (v) => (v ? { [v.length]: "red" } : {});
   if (kind === "materials") {
     const rows = xs.map((x) => { const l = matLines(x), n = l.reduce((a, [, m]) => a + m.need, 0), d = l.reduce((a, [, m]) => a + m.done, 0);
       return { v: [x, n, d, n - d || "", `${pct(d, n)}%`], bold: [1], fill: d ? { 5: d >= n ? "green" : "amber" } : {} }; });
-    return plainSheet("Summary", "كل الـ X", ["X", "Required", "Installed", "Missing", "Done"], [10, 12, 12, 12, 10], rows);
+    return plainSheet("Summary", null, ["X", "Required", "Installed", "Missing", "Done"], [10, 12, 12, 12, 10], rows);
   }
   const rows = all.map(([x, t]) => { const p = t.boxProblems + t.blocked;
     const v = kind === "cores" ? [x, t.buildings, `${t.coresDone} / ${t.needCores}`, t.cores, t.blocked || ""]
       : kind === "cables" ? [x, t.boxes, t.boxIn, t.cableIn, Math.round(t.designM), Math.round(t.actual), t.boxProblems || ""]
       : [x, t.buildings, `${t.coresDone} / ${t.needCores}`, t.cores, `${t.boxIn} / ${t.boxes}`, `${t.cableIn} / ${t.boxes}`, Math.round(t.designM), Math.round(t.actual), p || ""];
     return { v, bold: [1], fill: v[v.length - 1] ? { [v.length]: "red" } : {} }; });
-  if (kind === "cores") return plainSheet("Summary", "كل الـ X", ["X", "Buildings", "Cores done", "Cores", "Problems"], [10, 12, 14, 10, 11], rows, { 1: "Total", 2: S2("buildings"), 4: S2("cores") });
-  if (kind === "cables") return plainSheet("Summary", "كل الـ X", ["X", "Boxes", "Boxes installed", "Cables installed", "design cables", "actual cables", "Problems"], [10, 10, 14, 14, 13, 13, 11], rows,
+  if (kind === "cores") return plainSheet("Summary", null, ["X", "Buildings", "Cores done", "Cores", "Problems"], [10, 12, 14, 10, 11], rows, { 1: "Total", 2: S2("buildings"), 4: S2("cores") });
+  if (kind === "cables") return plainSheet("Summary", null, ["X", "Boxes", "Boxes installed", "Cables installed", "design cables", "actual cables", "Problems"], [10, 10, 14, 14, 13, 13, 11], rows,
     { 1: "Total", 2: S2("boxes"), 3: S2("boxIn"), 4: S2("cableIn"), 5: Math.round(S2("designM")), 6: Math.round(S2("actual")) });
-  return plainSheet("Summary", "كل الـ X", ["X", "Buildings", "Cores done", "Cores", "Boxes", "Cables", "design cables", "actual cables", "Problems"], [10, 11, 13, 9, 12, 12, 13, 13, 11], rows,
+  return plainSheet("Summary", null, ["X", "Buildings", "Cores done", "Cores", "Boxes", "Cables", "design cables", "actual cables", "Problems"], [10, 11, 13, 9, 12, 12, 13, 13, 11], rows,
     { 1: "Total", 2: S2("buildings"), 4: S2("cores"), 7: Math.round(S2("designM")), 8: Math.round(S2("actual")), 9: S2("boxProblems") + S2("blocked") || "" });
 }
 
@@ -1201,12 +1214,7 @@ function receiptText(r) {
   return L.join("\n");
 }
 const c2 = (cables) => cables.reduce((n, c) => n + c.m, 0);
-async function shareReceipt(r) {
-  const text = receiptText(r);
-  try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
-  try { await navigator.clipboard.writeText(text); toast("اتنسخت ✓ الصقها في واتساب"); }
-  catch (e) { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); toast("اتنسخت ✓ الصقها في واتساب"); }
-}
+function shareReceipt(r) { return shareText(receiptText(r)); }
 function receiptSheet(r) {
   const rows = [];
   for (const x of r.xs) {
@@ -1242,7 +1250,66 @@ function reviewCard() {
     ${list.length > 6 ? `<button class="rv-more" id="rv-more">${reviewAll ? "أقل" : `عرض الكل (${list.length})`}</button>` : ""}</div>`;
 }
 let reviewAll = false;
+
+// ---------- WhatsApp messages with the open problems of one X: one for cores, one for installs ----------
+const xNum = (x) => parseInt(x.slice(1)) || 999;
+function problemsOf(x) {
+  const cores = [], installs = [];
+  for (const b of B) {
+    if (b.xb !== x) continue;
+    const e = S.b[b.id]; if (!e || (e.s || "not_started") !== "blocked") continue;
+    cores.push({ what: shortId(b.id), where: ownBoxes(b).map((d) => d.n).join(", "), text: [(e.is || []).join("، "), e.n].filter(Boolean).join(" · ") || "مشكلة في العمارة" });
+  }
+  for (const d of DV.filter((d) => installable(d) && d.xb === x).sort(byNet)) {
+    const i = S.i[d.key] || {}, f = S.f[d.key], parts = [];
+    if (i.s === "problem") parts.push("البوكس");
+    if (i.c === "problem") parts.push("الكابل");
+    const fault = f && f.on;
+    if (!parts.length && !fault) continue;
+    const bl = (byH.get(d.bl) || {}).id;
+    const text = [parts.length ? parts.join(" + ") + (i.n ? ": " + i.n : " فيه مشكلة") : "", fault ? "عطل" + (f.n ? ": " + f.n : "") : ""].filter(Boolean).join(" · ");
+    installs.push({ what: d.n, where: [bl ? shortId(bl) : "", d.fl || ""].filter(Boolean).join(" · "), text });
+  }
+  return { cores, installs };
+}
+function problemsText(x, kind) {
+  const list = problemsOf(x)[kind], site = D.title.replace(/\.dxf$/i, "").replace(/_LLD.*$/i, "");
+  const L = [`⚠️ *مشاكل ${kind === "cores" ? "الكور" : "التركيبات"} — ${x}*`, `${site} · ${dayAr(todayStr())}`, ""];
+  list.forEach((p, k) => { L.push(`${k + 1}. *${p.what}*${p.where ? `  (${p.where})` : ""}`, `   ${p.text}`); });
+  L.push("", `الإجمالي: ${arCount(list.length)}`);
+  return L.join("\n");
+}
+async function shareText(text) {
+  try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(text); toast("اتنسخت ✓ الصقها في واتساب"); }
+  catch (e) { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); toast("اتنسخت ✓ الصقها في واتساب"); }
+}
+const arCount = (n) => n === 1 ? "مشكلة واحدة" : n === 2 ? "مشكلتين" : n <= 10 ? `${n} مشاكل` : `${n} مشكلة`;
+const asNum = (v) => (/^\d+$/.test(String(v ?? "")) ? +v : v ?? "");
+let probX = null;
+function problemsCard() {
+  const xs = [...new Set(B.map((b) => b.xb).concat(DV.map((d) => d.xb)))].filter((x) => /^X\d+$/.test(x)).sort((a, b) => xNum(a) - xNum(b));
+  if (!xs.length) return "";
+  const counts = new Map(xs.map((x) => { const p = problemsOf(x); return [x, p.cores.length + p.installs.length]; }));
+  const x = onlyX && xs.includes(onlyX) ? onlyX : probX && xs.includes(probX) ? probX : xs.find((x) => counts.get(x)) || xs[0];
+  const p = problemsOf(x);
+  return `<div class="card rc"><div class="rc-h"><b>💬 رسالة المشاكل للمقاول</b>
+      <select id="pb-x">${xs.map((v) => `<option value="${v}"${v === x ? " selected" : ""}>${v}${counts.get(v) ? ` (${counts.get(v)})` : ""}</option>`).join("")}</select></div>
+    <div class="two" style="padding:0 12px 12px">
+      <button class="btn ${p.cores.length ? "green" : "ghost"}" id="pb-c" data-x="${x}">🧱 مشاكل الكور · ${p.cores.length}</button>
+      <button class="btn ${p.installs.length ? "green" : "ghost"}" id="pb-i" data-x="${x}">📦 مشاكل التركيبات · ${p.installs.length}</button></div></div>`;
+}
+function bindProblems() {
+  const sel = page.querySelector("#pb-x"); if (!sel) return;
+  sel.onchange = () => { probX = sel.value; if (onlyX && onlyX !== sel.value) { onlyX = ""; xsel.value = ""; } renderPage(); };
+  const go = (kind) => () => { const x = sel.value, n = problemsOf(x)[kind].length;
+    if (!n) { toast(`مفيش مشاكل ${kind === "cores" ? "كور" : "تركيبات"} في ${x} ✓`); return; }
+    shareText(problemsText(x, kind)); };
+  page.querySelector("#pb-c").onclick = go("cores");
+  page.querySelector("#pb-i").onclick = go("installs");
+}
 function bindReceipt() {
+  bindProblems();
   const dayEl = page.querySelector("#rc-day");
   if (dayEl) dayEl.onchange = () => { receiptDay = dayEl.value || null; renderPage(); };
   const r = () => receiptOf(receiptDay || todayStr());
@@ -1264,7 +1331,7 @@ function pageSummary() {
   const xs = Object.keys(D.colors).filter((x) => !onlyX || x === onlyX);
   page.innerHTML = `<div class="ph"><h1>الملخص <small>${esc(D.title)}</small></h1><div class="tools" style="justify-content:flex-end">${xSelect()}</div></div>
     <div class="tiles">${tileHtml("عماير الكور خلصت", doneB, base)}${tileHtml("كور اتفتحت", cores, null)}${tileHtml("بوكسات اتركبت", st("s"), bx.length)}${tileHtml("كابلات اتركبت", st("c"), bx.length)}</div>
-    <div class="cards">${syncCard()}${receiptCard()}${reviewCard()}</div>
+    <div class="cards">${syncCard()}${receiptCard()}${problemsCard()}${reviewCard()}</div>
     <div class="cards"><div class="card" style="padding:4px 12px">
       <table>${STATUSES.map(([id, ar, c]) => `<tr><td><span style="color:${c}">●</span> ${ar}</td><td>${n[id]}</td></tr>`).join("")}
       <tr><td style="color:#dc2626">أعطال مفتوحة</td><td>${f.length}</td></tr></table></div>

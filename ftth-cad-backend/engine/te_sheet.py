@@ -1,11 +1,11 @@
-"""The X sheet in the format the team already uses (X17_TE): one calm table per X-Box.
+"""The simple sheets, in the exact layouts the team already uses.
 
-    HUB | FAT Name | building id | Design no. of floors | FAT Type AS dis | design cables | actual cables | Notes
+Installs (X17_TE):  HUB | FAT Name | building id | Desgin no. of floors | FAT Type AS dis | (empty) | desgin cables | actual cables | Notes
+Cores (X6):         X-Box | HUB | Boxes | building id | Floors from desgin | actual no. of floors | Cores opened | Notes
 
-A row per box in network order (hub, its closures and FATs), the design cable from the drawing and
-the actual cable from the site (typed length, or the design length when the cable is ticked
-installed without one; empty while not installed), the site notes, and the totals at the bottom.
-One sheet per X-Box; one X = one sheet.
+Header in the team's orange, everything else plain and centred, a filter on the header row, totals at
+the bottom. The column positions match the team's files (the empty column too), so rows can be pasted
+straight into them. One sheet per X-Box.
 """
 from __future__ import annotations
 
@@ -18,14 +18,17 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from .progress_workbook import Progress
 
 FONT = "Calibri"
-HEAD = "BDD6EE"        # the blue of the team's sheet
-GROUP = "F3F7FC"       # every other hub, very light
+HEAD = "ED7D31"        # the orange header of the team's sheets
+GROUP = "F3F7FC"       # (kept for callers; the simple sheets are not shaded)
 DIFF, BAD = "FFF2CC", "FCE4E4"
 INK, MUTED = "1F2937", "6B7280"
-THIN = Side(style="thin", color="9DB3D3")
+THIN = Side(style="thin", color="000000")
 LINE = Side(style="thin", color="E5E7EB")
-HEADERS = ["HUB", "FAT Name", "building id", "Design no. of floors", "FAT Type AS dis", "design cables", "actual cables", "Notes"]
-WIDTHS = [7, 12, 15, 12, 36, 12, 12, 40]
+HEADERS = ["HUB", "FAT Name", "building id", "Desgin no. of floors", "FAT Type AS dis", "", "desgin cables", "actual cables", "Notes"]
+WIDTHS = [11.3, 12.2, 14.8, 23.2, 40.3, 8.8, 18.8, 14.6, 36]
+CORE_HEADERS = ["X-Box", "HUB", "Boxes", "building id", "Floors from desgin", "actual no. of floors", "Cores opened", "Notes"]
+CORE_WIDTHS = [7.5, 8, 40, 14, 17, 18, 13, 36]
+RED = "C00000"
 
 
 def te_type(kind: str, ports="8") -> str:
@@ -54,73 +57,110 @@ def _fill(c):
     return PatternFill("solid", start_color=c, end_color=c)
 
 
-def write_x(ws, p: Progress, x: str, ports: dict):
-    ws.sheet_view.showGridLines = False
+def _hub(name):
+    return (re.match(r"(H\d+)", name or "") or [None])[0] or name
+
+
+def table(ws, headers, widths, rows, total=None, notes_col=None):
+    """The team's plain table. rows: [{"v": [...], "red": bool, "bold": {cols}, "fill": {col: tone}}]"""
     ws.sheet_view.zoomScale = 110
-    for i, w in enumerate(WIDTHS, start=1):
-        ws.column_dimensions[chr(64 + i)].width = w
-    for c, h in enumerate(HEADERS, start=1):
-        cell = ws.cell(row=1, column=c, value=h)
-        cell.font = _font(True)
+    for i, w in enumerate(widths, start=1):
+        ws.column_dimensions[_col(i)].width = w
+    for c, h in enumerate(headers, start=1):
+        cell = ws.cell(row=1, column=c, value=h or None)
+        cell.font = _font(True, color="000000")
         cell.fill = _fill(HEAD)
         cell.border = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-    band = ws.cell(row=2, column=1, value=f"البيانات الخاصه ب {x}")
-    for c in range(1, len(HEADERS) + 1):
-        ws.cell(row=2, column=c).fill = _fill(HEAD)
-    band.font = _font(True)
-    band.alignment = Alignment(horizontal="center", vertical="center")
-    ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=len(HEADERS))
-    for r in (1, 2):
-        ws.row_dimensions[r].height = 26
-    ws.freeze_panes = "A3"
-    ws.print_title_rows = "1:2"
-
-    r, hub_no, design_sum, actual_sum = 2, -1, 0, 0
-    last_hub = None
-    for b in p.boxes.get(x, []):
-        hub = (re.match(r"(H\d+)", b["name"]) or [None])[0] or b["name"]
-        if hub != last_hub:
-            hub_no, last_hub = hub_no + 1, hub
+    ws.row_dimensions[1].height = 24
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = f"A1:{_col(len(headers))}1"
+    ws.print_title_rows = "1:1"
+    r = 1
+    for row in rows:
         r += 1
-        actual = b["actual"] if b["actual"] is not None else (b["design"] if b["cable"] == "installed" else None)
-        notes = []
-        if b["status"] == "problem":
-            notes.append("البوكس فيه مشكلة")
-        if b["cable"] == "problem":
-            notes.append("الكابل فيه مشكلة")
-        if b["note"]:
-            notes.append(b["note"])
-        values = [hub, b["name"], b["building"], b["floor"], te_type(b["kind"], ports.get(b["key"])), b["design"], actual,
-                  " · ".join(notes) or None]
-        shade = GROUP if hub_no % 2 else None
-        for c, v in enumerate(values, start=1):
+        for c, v in enumerate(row["v"], start=1):
             cell = ws.cell(row=r, column=c, value=v)
-            cell.font = _font(bold=c == 2 and b["name"] == hub)
-            cell.alignment = Alignment(horizontal="right" if c == 8 else "center", vertical="center", wrap_text=c == 8)
+            is_note = c == notes_col
+            cell.font = _font(bold=c in row.get("bold", ()), color=RED if is_note and row.get("red") else INK)
+            cell.alignment = Alignment(horizontal="right" if is_note else "center", vertical="center", wrap_text=is_note)
             cell.border = Border(bottom=LINE)
-            fill = shade
-            if c == 7 and actual is not None and b["design"] is not None and actual != b["design"]:
-                fill = DIFF
-            if c == 8 and notes and (b["status"] == "problem" or b["cable"] == "problem"):
-                fill = BAD
-            if fill:
-                cell.fill = _fill(fill)
+            tone = row.get("fill", {}).get(c)
+            if tone:
+                cell.fill = _fill(SOFT[tone])
         ws.row_dimensions[r].height = 22
-        design_sum += b["design"] or 0
-        actual_sum += actual or 0
-    r += 1
-    for c, v in ((5, "Total"), (6, design_sum), (7, actual_sum)):
-        cell = ws.cell(row=r, column=c, value=v)
-        cell.font = _font(True)
-        cell.fill = _fill(HEAD)
-        cell.alignment = Alignment(horizontal="center", vertical="center")
-        cell.border = Border(top=THIN, bottom=THIN)
-    ws.row_dimensions[r].height = 24
+    if total:
+        r += 1
+        for c, v in total.items():
+            cell = ws.cell(row=r, column=c, value=v)
+            cell.font = _font(True, color="000000")
+            cell.fill = _fill(HEAD)
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+            cell.border = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
+        ws.row_dimensions[r].height = 24
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.orientation = "landscape"
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 0
     ws.sheet_properties.pageSetUpPr.fitToPage = True
+
+
+def _col(i):
+    return chr(64 + i)
+
+
+def box_notes(b):
+    notes = []
+    if b["status"] == "problem":
+        notes.append("البوكس فيه مشكلة")
+    if b["cable"] == "problem":
+        notes.append("الكابل فيه مشكلة")
+    if b["note"]:
+        notes.append(b["note"])
+    return " · ".join(notes) or None
+
+
+def write_x(ws, p: Progress, x: str, ports: dict):
+    """Installs of one X in the X17_TE layout."""
+    rows, design_sum, actual_sum = [], 0, 0
+    for b in p.boxes.get(x, []):
+        hub = _hub(b["name"])
+        actual = b["actual"] if b["actual"] is not None else (b["design"] if b["cable"] == "installed" else None)
+        rows.append({"v": [hub, b["name"], b["building"], b["floor"], te_type(b["kind"], ports.get(b["key"])), None,
+                           b["design"], actual, box_notes(b)],
+                     "red": b["status"] == "problem" or b["cable"] == "problem",
+                     "bold": {2} if b["name"] == hub else set()})
+        design_sum += b["design"] or 0
+        actual_sum += actual or 0
+    table(ws, HEADERS, WIDTHS, rows, {5: "Total", 7: design_sum, 8: actual_sum}, notes_col=9)
+
+
+CORE_NOTE = {"blocked": "مشكلة", "duct": "مواسير", "no_cores": "مفيش كور"}
+
+
+def write_cores(ws, p: Progress, x: str, entry=lambda rmsid: None):
+    """Cores of one X in the X6 layout: a row per building with the boxes on it."""
+    rows, done = [], 0
+    for b in p.buildings.get(x, []):
+        own = sorted(b["own"], key=lambda d: _natural(d["name"]))
+        hubs = list(dict.fromkeys(_hub(d["name"]) for d in own))
+        opened = b["cores"] if b["status"] in ("done", "duct", "no_cores") else None
+        if b["status"] == "no_cores":
+            opened = 0
+        e = entry(b["rmsid"]) or {}
+        issues = [str(i) for i in (e.get("issues") or []) if i] if b["status"] == "blocked" else []
+        notes = [CORE_NOTE.get(b["status"], ""), "، ".join(issues), b["note"] or ""]
+        if b["served_by"]:
+            notes.append("بتتخدم من " + ", ".join(b["served_by"]))
+        done += opened or 0
+        rows.append({"v": [x, ", ".join(hubs) or None, ", ".join(d["name"] for d in own) or None, b["rmsid"],
+                           b["floors"] or None, e.get("floors") if e.get("floors") is not None else e.get("actual_floors"), opened, " · ".join(filter(None, notes)) or None],
+                     "red": b["status"] == "blocked"})
+    table(ws, CORE_HEADERS, CORE_WIDTHS, rows, {6: "Total", 7: done}, notes_col=8)
+
+
+def _natural(name):
+    return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", name or "")]
 
 
 def te_workbook(drawing, installs=None, xs=None) -> bytes:
@@ -155,54 +195,9 @@ CORE_FILL = {"done": "green", "duct": "blue", "in_progress": "amber", "blocked":
 
 
 def plain_sheet(ws, band, headers, widths, rows, total=None):
-    """rows: [{"v": [values], "shade": bool, "fill": {col: tone}, "bold": {cols}, "left": {cols}}]"""
-    ws.sheet_view.showGridLines = False
-    ws.sheet_view.zoomScale = 110
-    n = len(headers)
-    for i, w in enumerate(widths, start=1):
-        ws.column_dimensions[chr(64 + i)].width = w
-    for c, h in enumerate(headers, start=1):
-        cell = ws.cell(row=1, column=c, value=h)
-        cell.font = _font(True)
-        cell.fill = _fill(HEAD)
-        cell.border = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
-        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-    cell = ws.cell(row=2, column=1, value=band)
-    for c in range(1, n + 1):
-        ws.cell(row=2, column=c).fill = _fill(HEAD)
-    cell.font = _font(True)
-    cell.alignment = Alignment(horizontal="center", vertical="center")
-    ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=n)
-    ws.row_dimensions[1].height = ws.row_dimensions[2].height = 26
-    ws.freeze_panes = "A3"
-    ws.print_title_rows = "1:2"
-    r = 2
+    """Other simple sheets in the same look as the team's (band is kept for callers, not drawn)."""
     for row in rows:
-        r += 1
-        for c, v in enumerate(row["v"], start=1):
-            cell = ws.cell(row=r, column=c, value=v)
-            cell.font = _font(bold=c in row.get("bold", ()))
-            cell.alignment = Alignment(horizontal="left" if c in row.get("left", ()) else "center", vertical="center",
-                                       wrap_text=c in row.get("left", ()), indent=1 if c in row.get("left", ()) else 0)
-            cell.border = Border(bottom=LINE)
-            tone = row.get("fill", {}).get(c)
-            if tone:
-                cell.fill = _fill(SOFT[tone])
-            elif row.get("shade"):
-                cell.fill = _fill(GROUP)
-            if isinstance(v, float) and 0 < v <= 1 and c in row.get("pct", ()):
-                cell.number_format = "0%"
-        ws.row_dimensions[r].height = 22
-    if total:
-        r += 1
-        for c, v in total.items():
-            cell = ws.cell(row=r, column=c, value=v)
-            cell.font = _font(True)
-            cell.fill = _fill(HEAD)
-            cell.alignment = Alignment(horizontal="center", vertical="center")
-            cell.border = Border(top=THIN, bottom=THIN)
-        ws.row_dimensions[r].height = 24
-    ws.page_setup.paperSize = ws.PAPERSIZE_A4
-    ws.page_setup.fitToWidth = 1
-    ws.page_setup.fitToHeight = 0
-    ws.sheet_properties.pageSetUpPr.fitToPage = True
+        row.setdefault("red", row.get("fill", {}).get(len(headers)) == "red")
+    notes = next((i + 1 for i, h in enumerate(headers) if h in ("Notes", "الشغل")), None)
+    clean = [{**row, "fill": {c: t for c, t in row.get("fill", {}).items() if c != notes}} for row in rows]
+    table(ws, headers, widths, clean, total, notes_col=notes)

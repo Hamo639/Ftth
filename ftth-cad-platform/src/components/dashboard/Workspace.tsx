@@ -112,6 +112,7 @@ export default function Workspace({ getFile, fileKey, report, userEmail, notice,
               report={report}
               cores={cores.entries}
               installs={installs.installs}
+              faults={faults.open}
               onOpenMap={(x) => openMap({ x })}
               onOpenItem={(x, handle) => openMap({ x, handle })}
               onOpenInstall={(x) => {

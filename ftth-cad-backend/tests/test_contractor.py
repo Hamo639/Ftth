@@ -137,12 +137,26 @@ def test_te_sheet_rows():
                 "X1/H1L1B2": {"status": "problem", "note": "door locked"}}
     ws = openpyxl.load_workbook(BytesIO(te_workbook(_drawing(), installs, ["X1"])))["X1"]
     rows = [[c.value for c in r] for r in ws.iter_rows()]
-    assert rows[0][:3] == ["HUB", "FAT Name", "building id"] and rows[1][0] == "البيانات الخاصه ب X1"
+    # the team's X17_TE layout: orange header, filter, column F left empty, no title row
+    assert rows[0] == ["HUB", "FAT Name", "building id", "Desgin no. of floors", "FAT Type AS dis", None, "desgin cables",
+                       "actual cables", "Notes"]
+    assert ws["A1"].fill.fgColor.rgb.endswith("ED7D31") and ws.auto_filter.ref == "A1:I1"
     b1 = next(r for r in rows if r[1] == "H1L1B1")
-    assert b1[2] == "A-1" and b1[5:7] == [20, 35]
+    assert b1[2] == "A-1" and b1[5] is None and b1[6:8] == [20, 35]
     b2 = next(r for r in rows if r[1] == "H1L1B2")
-    assert b2[6] is None and "door locked" in b2[7]
-    assert rows[-1][4:7] == ["Total", 60, 35]
+    assert b2[7] is None and "door locked" in b2[8]
+    assert rows[-1][4:8] == ["Total", None, 60, 35]
+
+
+def test_cores_sheet_in_x6_layout():
+    from engine.pro_sheets import pro_workbook
+    cores = {"A-1": {"status": "done", "cores": 6, "floors": 7}}
+    ws = openpyxl.load_workbook(BytesIO(pro_workbook(_drawing(), "cores", "simple", cores, {}, {}, ["X1"], "t")))["X1"]
+    rows = [[c.value for c in r] for r in ws.iter_rows()]
+    assert rows[0] == ["X-Box", "HUB", "Boxes", "building id", "Floors from desgin", "actual no. of floors", "Cores opened", "Notes"]
+    a1 = next(r for r in rows if r[3] == "A-1")
+    assert a1[0] == "X1" and a1[1] == "H1" and "H1L1B1" in a1[2] and a1[5:7] == [7, 6]
+    assert rows[-1][5:7] == ["Total", 6]
 
 
 def test_pro_sheets_all_kinds():
@@ -156,11 +170,11 @@ def test_pro_sheets_all_kinds():
             ws = wb["X1"]
             assert not ws.sheet_view.rightToLeft
             text = " ".join(str(c.value) for r in ws.iter_rows() for c in r if c.value is not None)
-            assert "X1" in text
+            assert "X1" in text + ws.title
             if kind == "cables":
                 assert "H1L1B1" in text and "35" in text and "door locked" in text
             if kind == "cores":
-                assert "A-1" in text and "Done" in text
+                assert "A-1" in text and ("Done" in text if style == "detailed" else "6" in text)
 
 
 def test_export_sheet_endpoint(generic_dxf):

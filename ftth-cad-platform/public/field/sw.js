@@ -1,5 +1,5 @@
 // FTTH Field service worker: keeps the app on the phone so it opens with no internet.
-const VERSION = "aa4fc4fa";
+const VERSION = "679aab60";
 const CACHE = "ftth-field-" + VERSION;
 const FILES = ["index.html", "app.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable.png"];
 
